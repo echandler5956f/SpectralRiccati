@@ -1,0 +1,5 @@
+add_executable(bench_dense_transform bench_dense_transform.cu)
+target_link_libraries(bench_dense_transform PRIVATE sre_legendre)
+add_executable(bench_fast_transform bench_fast_transform.cu)
+target_link_libraries(bench_fast_transform PRIVATE sre_legendre CUDA::cufft)
+target_include_directories(bench_fast_transform PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../src/legendre)

@@ -1,0 +1,1 @@
+sre_add_test(test_legendre_rows test_legendre_rows.cpp)

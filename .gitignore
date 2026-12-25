@@ -1,0 +1,6 @@
+build*/
+docs/
+third-party/
+__pycache__/
+dist/
+*.so

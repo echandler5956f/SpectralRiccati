@@ -1,0 +1,4 @@
+sre_add_test(test_banded_view_chain test_banded_view_chain.cu)
+sre_add_test(test_banded_view_chain_gpu test_banded_view_chain_gpu.cu)
+sre_add_test(test_depth_bound test_depth_bound.cu)
+sre_add_test(test_certified_depth_gpu test_certified_depth_gpu.cu)

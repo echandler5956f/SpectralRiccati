@@ -1,0 +1,164 @@
+
+orbit: s = 8200, 1 phases of 164 intervals of 50 points by angle, tolerance 1e-06, mesh set up in 9.555 s
+
+---------------------------------------------------------------------------------------
+|                                                                                     |
+|                                                                                     |
+|                       ______ ______ ____   ____   ____  _____                       |
+|                      / ____// ____// __ \ / __ \ / __ \/ ___/                       |
+|                     / /    / / __ / /_/ // / / // /_/ /\_  \                        |
+|                    / /___ / /_/ // ____// /_/ // ____/___/ /                        |
+|                    \____/ \____//_/     \____//_/    /____/                         |
+|                                                                                     |
+| CGPOPS Version 21.0                                                                 |
+|                                                                                     |
+---------------------------------------------------------------------------------------
+|                                                                                     |
+| Authored by Yunus M. Agamawi & Anil V. Rao                                          |
+| Vehicle Dynamics & Optimization Laboratory                                          |
+|                                                                                     |
+---------------------------------------------------------------------------------------
+Derivative Supplier: Hyper-Dual
+
+Using option file "ipoptOPTIONS.txt".
+
+
+
+*** Initialization Successful!
+
+List of user-set options:
+
+                                    Name   Value                used
+                           linear_solver = mumps                 yes
+                  ma57_automatic_scaling = yes                    no
+                                max_iter = 3000                  yes
+                             mu_strategy = adaptive              yes
+                        option_file_name = ipoptOPTIONS.txt      yes
+                             output_file = ipoptINFO.txt         yes
+                 print_timing_statistics = yes                   yes
+                      print_user_options = yes                   yes
+                                     tol = 1e-06                 yes
+
+******************************************************************************
+This program contains Ipopt, a library for large-scale nonlinear optimization.
+ Ipopt is released as open source code under the Eclipse Public License (EPL).
+         For more information visit https://github.com/coin-or/Ipopt
+******************************************************************************
+
+This is Ipopt version 3.14.20, running with linear solver MUMPS 5.9.2.
+
+Number of nonzeros in equality constraint Jacobian...:  1754594
+Number of nonzeros in inequality constraint Jacobian.:        0
+Number of nonzeros in Lagrangian Hessian.............:    49198
+
+Total number of variables............................:    41001
+                     variables with only lower bounds:        0
+                variables with lower and upper bounds:    41001
+                     variables with only upper bounds:        0
+Total number of equality constraints.................:    32801
+Total number of inequality constraints...............:        1
+        inequality constraints with only lower bounds:        0
+   inequality constraints with lower and upper bounds:        1
+        inequality constraints with only upper bounds:        0
+
+iter    objective    inf_pr   inf_du lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls
+   0  1.0706953e-03 5.21e+00 6.06e-04   0.0 0.00e+00    -  0.00e+00 0.00e+00   0
+   1  1.0635519e-03 7.41e-08 2.21e-02  -1.9 8.33e-03    -  9.90e-01 1.00e+00h  1
+   2  9.3145886e-04 2.60e-05 1.96e-02  -3.4 7.45e-03    -  9.90e-01 1.00e+00h  1
+   3  4.2541042e-04 6.32e-04 3.97e-03  -4.5 3.76e-02  -2.0 9.90e-01 1.00e+00h  1
+   4  3.4788944e-04 5.76e-05 4.93e-04  -6.5 7.67e-03  -1.6 9.90e-01 1.00e+00h  1
+   5  2.9427799e-04 6.94e-05 2.92e-04  -8.2 7.87e-03  -2.1 9.99e-01 1.00e+00h  1
+   6  2.0604065e-04 1.13e-03 1.86e-03  -8.2 6.94e-02    -  1.00e+00 1.00e+00h  1
+   7  2.5082491e-04 1.44e-04 5.54e-04  -9.5 2.42e-02  -2.5 1.00e+00 1.00e+00h  1
+   8  2.4956514e-04 9.54e-05 2.07e-04 -11.0 2.86e-02    -  1.00e+00 1.00e+00h  1
+   9  2.5354347e-04 5.66e-07 1.72e-06 -11.0 1.77e-03  -3.0 1.00e+00 1.00e+00h  1
+iter    objective    inf_pr   inf_du lg(mu)  ||d||  lg(rg) alpha_du alpha_pr  ls
+  10  2.5344609e-04 1.08e-06 1.03e-05 -11.0 1.02e-03    -  1.00e+00 1.00e+00h  1
+  11  2.5350673e-04 2.17e-08 9.70e-08 -11.0 8.36e-05    -  1.00e+00 1.00e+00h  1
+
+Number of Iterations....: 11
+
+                                   (scaled)                 (unscaled)
+Objective...............:   2.5350673309795194e-04    2.5350673309795194e-04
+Dual infeasibility......:   9.6995845309272704e-08    9.6995845309272704e-08
+Constraint violation....:   2.1649154767849184e-08    2.1682056744235814e-08
+Variable bound violation:   0.0000000000000000e+00    0.0000000000000000e+00
+Complementarity.........:   1.0000000000007108e-11    1.0000000000007108e-11
+Overall NLP error.......:   9.6995845309272704e-08    9.6995845309272704e-08
+
+
+Number of objective function evaluations             = 12
+Number of objective gradient evaluations             = 12
+Number of equality constraint evaluations            = 12
+Number of inequality constraint evaluations          = 12
+Number of equality constraint Jacobian evaluations   = 12
+Number of inequality constraint Jacobian evaluations = 12
+Number of Lagrangian Hessian evaluations             = 11
+Total seconds in IPOPT (w/o function evaluations)    =     28.847
+Total seconds in NLP function evaluations            =     26.942
+
+
+Timing Statistics:
+
+OverallAlgorithm....................:     40.484 (sys:      4.754 wall:     55.789)
+ PrintProblemStatistics.............:      0.001 (sys:      0.000 wall:      0.001)
+ InitializeIterates.................:      3.085 (sys:      0.156 wall:      3.421)
+ UpdateHessian......................:      0.085 (sys:      0.002 wall:      0.088)
+ OutputIteration....................:      0.000 (sys:      0.000 wall:      0.000)
+ UpdateBarrierParameter.............:      7.731 (sys:      2.752 wall:     16.650)
+ ComputeSearchDirection.............:      4.817 (sys:      1.704 wall:     10.609)
+ ComputeAcceptableTrialPoint........:     24.571 (sys:      0.135 wall:     24.786)
+ AcceptTrialPoint...................:      0.006 (sys:      0.002 wall:      0.018)
+ CheckConvergence...................:      0.188 (sys:      0.005 wall:      0.216)
+PDSystemSolverTotal.................:     12.501 (sys:      4.440 wall:     27.174)
+ PDSystemSolverSolveOnce............:     11.899 (sys:      4.363 wall:     26.275)
+ ComputeResiduals...................:      0.555 (sys:      0.050 wall:      0.669)
+ StdAugSystemSolverMultiSolve.......:     12.944 (sys:      4.488 wall:     27.586)
+ LinearSystemScaling................:      0.000 (sys:      0.000 wall:      0.000)
+ LinearSystemSymbolicFactorization..:      0.660 (sys:      0.028 wall:      0.693)
+ LinearSystemFactorization..........:      0.000 (sys:      0.000 wall:      0.000)
+ LinearSystemBackSolve..............:      2.112 (sys:      0.766 wall:      4.489)
+ LinearSystemStructureConverter.....:      0.000 (sys:      0.000 wall:      0.000)
+  LinearSystemStructureConverterInit:      0.000 (sys:      0.000 wall:      0.000)
+QualityFunctionSearch...............:      0.041 (sys:      0.013 wall:      0.075)
+TryCorrector........................:      0.000 (sys:      0.000 wall:      0.000)
+Task1...............................:      0.014 (sys:      0.004 wall:      0.016)
+Task2...............................:      0.010 (sys:      0.003 wall:      0.013)
+Task3...............................:      0.003 (sys:      0.001 wall:      0.003)
+Task4...............................:      0.000 (sys:      0.000 wall:      0.000)
+Task5...............................:      0.013 (sys:      0.005 wall:      0.040)
+Task6...............................:      0.000 (sys:      0.000 wall:      0.000)
+Function Evaluations................:     26.751 (sys:      0.127 wall:     26.942)
+ Objective function.................:      0.001 (sys:      0.000 wall:      0.002)
+ Objective function gradient........:      0.004 (sys:      0.001 wall:      0.005)
+ Equality constraints...............:     24.548 (sys:      0.123 wall:     24.723)
+ Inequality constraints.............:      1.946 (sys:      0.000 wall:      1.959)
+ Equality constraint Jacobian.......:      0.027 (sys:      0.000 wall:      0.027)
+ Inequality constraint Jacobian.....:      0.140 (sys:      0.001 wall:      0.140)
+ Lagrangian Hessian.................:      0.084 (sys:      0.001 wall:      0.086)
+
+EXIT: Optimal Solution Found.
+
+
+CPU Time Used: 47.519494999999999 secs
+
+
+*** The problem solved!
+
+
+iterIPOPTG = 11;
+runTimeIPOPT = 47.519494999999999;
+
+Hamiltonian is NOT linear with respect to control component 1 in phase 1
+NO variation in initial time of problem
+NO variation in final time of problem
+Hamiltonian is not an explicit function of time
+
+
+Mesh Refinement Wrapper
+terminate called after throwing an instance of 'std::length_error'
+  what():  
+Currently only support up to 50 collocation points
+Command terminated by signal 6
+peak memory 15836360 kB, wall 75.71 s
+outcome: failed with status 134; EXIT: Optimal Solution Found.

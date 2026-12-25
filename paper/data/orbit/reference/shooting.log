@@ -1,0 +1,25 @@
+no terminal cost yet, u = 0: J = 1.0706953069085833832200e-03, end residual 4.9e-02, r(T) = 6.249727, theta(T) = 4872.0071, 16066 steps, 0 s
+terminal cost at 0.0010: p(0) = 2.537058e-04 8.852530e-06 2.669079e-04
+terminal cost at 0.0030: p(0) = 7.558584e-04 2.631887e-05 7.951360e-04
+terminal cost at 0.0070: p(0) = 1.739363e-03 6.024303e-05 1.829545e-03
+terminal cost at 0.0150: p(0) = 3.625154e-03 1.237037e-04 3.812648e-03
+terminal cost at 0.0310: p(0) = 7.088920e-03 2.312632e-04 7.456181e-03
+terminal cost at 0.0630: p(0) = 1.293158e-02 3.658844e-04 1.361378e-02
+terminal cost at 0.1270: p(0) = 2.139412e-02 3.745787e-04 2.256411e-02
+terminal cost at 0.2550: p(0) = 3.144488e-02 -3.444057e-05 3.311274e-02
+terminal cost at 0.5110: p(0) = 4.218857e-02 -7.569087e-04 4.396271e-02
+terminal cost at 1.0000: p(0) = 5.463373e-02 -1.235043e-03 5.612168e-02
+80-bit, Runge-Kutta-Fehlberg 7(8), tolerance 1e-15 (residual floor): J = 2.5350848466907489043778e-04, end residual 2.9e-16, r(T) = 6.081224, theta(T) = 4873.2522, 38093 steps, 3 s
+80-bit, Bulirsch-Stoer, tolerance 1e-15 (residual floor): J = 2.5350848466967095263143e-04, end residual 9.2e-15, r(T) = 6.081224, theta(T) = 4873.2522, 4182 steps, 4 s
+80-bit, Runge-Kutta-Fehlberg 7(8), tolerance 1e-17 (residual floor): J = 2.5350848466898681624310e-04, end residual 2.5e-15, r(T) = 6.081224, theta(T) = 4873.2522, 69804 steps, 6 s
+80-bit, Bulirsch-Stoer, tolerance 1e-17 (residual floor): J = 2.5350848466942916162387e-04, end residual 1.9e-14, r(T) = 6.081224, theta(T) = 4873.2522, 5674 steps, 7 s
+    newton 0: residual 3.128e-12, 165651 steps
+    newton 1: residual 4.028e-22, 165651 steps
+    newton 2: residual 3.482e-29, 165651 steps
+128-bit, Runge-Kutta-Fehlberg 7(8), tolerance 1e-20: J = 2.5350848466898716068632e-04, end residual 3.5e-29, r(T) = 6.081224, theta(T) = 4873.2522, 165651 steps, 80 s
+    newton 0: residual 4.562e-17, 392827 steps
+    newton 1: residual 8.684e-28, 392827 steps
+128-bit, Runge-Kutta-Fehlberg 7(8), tolerance 1e-23: J = 2.5350848466898716063067e-04, end residual 8.7e-28, r(T) = 6.081224, theta(T) = 4873.2522, 392827 steps, 184 s
+p0(0) = 5.463372585273988611462713353438e-02
+p1(0) = -1.235043270533359174445327414522e-03
+p2(0) = 5.612168443521062974743316837409e-02

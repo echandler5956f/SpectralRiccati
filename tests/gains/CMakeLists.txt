@@ -1,0 +1,1 @@
+sre_add_test(test_rational_chart test_rational_chart.cu)

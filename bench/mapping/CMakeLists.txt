@@ -1,0 +1,3 @@
+add_executable(bench_team_phases bench_team_phases.cu)
+target_link_libraries(bench_team_phases PRIVATE sre_legendre)
+target_include_directories(bench_team_phases PRIVATE ${CMAKE_SOURCE_DIR}/tests)

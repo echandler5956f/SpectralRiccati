@@ -1,0 +1,3 @@
+Command terminated by signal 9
+peak memory 25121336 kB, wall 21.31 s
+outcome: out of memory at 24 GB; no IPOPT result

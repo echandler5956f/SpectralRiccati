@@ -1,0 +1,62 @@
+[build-system]
+requires = ["scikit-build-core>=0.11", "nanobind>=2.4", "hatch-fancy-pypi-readme"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "spectral-riccati"
+version = "0.1.0"
+description = "Linear-time global polynomial optimal control on GPUs and CPUs via the Spectral Riccati Equations"
+dynamic = ["readme"]
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ethan Chandler" }]
+keywords = ["optimal control", "model predictive control", "Riccati recursion", "collocation", "GPU"]
+classifiers = [
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+dependencies = ["casadi>=3.6", "numpy", "scipy"]
+
+[project.optional-dependencies]
+gpu = ["nvidia-cuda-nvrtc>=13.4,<14", "nvidia-cuda-runtime>=13.4,<14", "nvidia-cufft>=12.4,<13"]
+benchmarks = ["spectral-riccati[gpu]", "spectral-riccati-benchmarks"]
+
+[project.urls]
+Repository = "https://github.com/echandler5956f/SpectralRiccati"
+
+[tool.scikit-build]
+minimum-version = "0.11"
+metadata.readme.provider = "scikit_build_core.metadata.fancy_pypi_readme"
+wheel.py-api = "cp312"
+wheel.packages = ["python/spectral_riccati"]
+sdist.exclude = ["paper", "tests", "bench", "docs", "environment", "media"]
+
+[tool.scikit-build.cmake.define]
+SRE_BACKENDS = "gpu;cpu"
+SRE_BUILD_PYTHON = "ON"
+SRE_BUILD_APPLICATIONS = "OFF"
+SRE_BUILD_TESTS_AND_BENCHES = "OFF"
+CMAKE_POSITION_INDEPENDENT_CODE = "ON"
+CMAKE_CUDA_ARCHITECTURES = { env = "SRE_CUDA_ARCHITECTURES", default = "all-major" }
+
+# Rewrite relative Markdown links to GitHub URLs when building the PyPI README.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+)\)'
+replacement = '](https://github.com/echandler5956f/SpectralRiccati/blob/main/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(src|srcset)="(?!https?://)([^"]+)"'
+replacement = '\1="https://raw.githubusercontent.com/echandler5956f/SpectralRiccati/main/\2"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'href="(?!https?://|#)([^"]+)"'
+replacement = 'href="https://github.com/echandler5956f/SpectralRiccati/blob/main/\1"'

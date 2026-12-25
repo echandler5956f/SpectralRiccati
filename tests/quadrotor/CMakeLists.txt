@@ -1,0 +1,4 @@
+sre_add_test(test_quadrotor_reference test_quadrotor_reference.cpp)
+sre_add_test(test_quadrotor_linearization test_quadrotor_linearization.cpp)
+sre_add_test(test_rti_pose_sign test_rti_pose_sign.cpp)
+target_link_libraries(test_rti_pose_sign PRIVATE sre_rti_controller)

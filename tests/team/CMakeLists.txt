@@ -1,0 +1,4 @@
+sre_add_test(test_team_linalg test_team_linalg.cu)
+sre_add_test(test_team_block_linalg test_team_block_linalg.cu)
+sre_add_test(test_team_launch test_team_launch.cu)
+sre_add_test(test_team_inertia test_team_inertia.cu)

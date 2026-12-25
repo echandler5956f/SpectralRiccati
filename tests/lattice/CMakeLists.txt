@@ -1,0 +1,4 @@
+sre_add_test(test_lattice_preconditioner test_lattice_preconditioner.cu)
+sre_add_test(test_view_condensation_teams test_view_condensation_teams.cu)
+sre_add_test(test_lattice_inertia test_lattice_inertia.cu)
+sre_add_test(test_lattice_inertia_scorecard test_lattice_inertia_scorecard.cu)

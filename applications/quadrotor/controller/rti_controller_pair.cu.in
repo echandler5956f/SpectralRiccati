@@ -1,0 +1,7 @@
+#include "rti_controller_definitions.cuh"
+
+namespace sre::quadrotor
+{
+    template class RtiController<@RHO@, @DEPTH@, ResolventStep>;
+    template class RtiController<@RHO@, @DEPTH@, RiccatiKalmanStep>;
+} // namespace sre::quadrotor

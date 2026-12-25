@@ -1,0 +1,4 @@
+sre_add_test(test_team_mapping test_team_mapping.cu)
+target_link_libraries(test_team_mapping PRIVATE sre_legendre)
+sre_add_test(test_team_products test_team_products.cu)
+target_link_libraries(test_team_products PRIVATE sre_legendre)

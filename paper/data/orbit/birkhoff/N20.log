@@ -1,0 +1,12 @@
+Bolza orbit transfer, T = 12000.0, a = 5.000e-05, N = 2^20 (1048577 nodes), J0 = 1.0706953040e-03, clenshaw-curtis inner product, propagated guess
+setup 0.425 s; device: NVIDIA GeForce RTX 5090 Laptop GPU (KKT solves), host CPU (SQP, linearization); device memory in use 1.055 GiB before the solver
+  iter  fval           cnorm          gLnorm         snorm          delta     nnorm     tnorm     #fval   #grad   iterCG  flagCG  accept  linsys        seconds
+  0     1.070695e-03   7.508338e-08   8.629608e-03   0.000000e+00   1.00e+02  0.00e+00  0.00e+00  1       1       0       0       0       1/15          1.345
+  1     1.070695e-03   7.508338e-08   8.629608e-03   9.999996e+01   5.00e+01  8.59e-08  1.00e+02  3       3       2       2       0       7/71          6.249
+  2     1.070695e-03   7.508338e-08   8.629608e-03   4.999994e+01   2.50e+01  8.59e-08  5.00e+01  5       5       2       2       0       13/129        11.204
+  3     1.070695e-03   7.508338e-08   8.629608e-03   2.499994e+01   1.25e+01  8.59e-08  2.50e+01  7       7       2       2       0       19/185        15.993
+  4     1.070695e-03   7.508338e-08   8.629608e-03   1.249996e+01   6.25e+00  8.59e-08  1.25e+01  9       9       2       2       0       25/239        20.752
+  5     1.070695e-03   7.508338e-08   8.629608e-03   6.249977e+00   3.12e+00  8.59e-08  6.25e+00  11      11      2       2       0       31/293        25.525
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  cudaMalloc: out of memory
+exit 134

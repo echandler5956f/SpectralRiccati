@@ -1,0 +1,23 @@
+function(orbit_add_test name)
+  sre_add_test(${name} ${name}.cpp)
+  target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/applications)
+endfunction()
+
+orbit_add_test(test_sre_orbit_problem)
+if(TARGET birkhoff)
+  orbit_add_test(test_birkhoff_problem)
+  target_link_libraries(test_birkhoff_problem PRIVATE birkhoff)
+endif()
+if(TARGET shoot_orbit)
+  find_package(Boost REQUIRED CONFIG)
+  orbit_add_test(test_shooting_problem)
+  target_link_libraries(test_shooting_problem PRIVATE Boost::headers quadmath)
+endif()
+if(TARGET solve_orbit_cgpops_stock)
+  orbit_add_test(test_cgpops_problem)
+  target_include_directories(test_cgpops_problem PRIVATE
+    $<TARGET_PROPERTY:solve_orbit_cgpops_stock,INCLUDE_DIRECTORIES>)
+  # Unused non-inline declarations in CGPOPS headers are discarded at link time by --gc-sections.
+  target_compile_options(test_cgpops_problem PRIVATE -w -ffunction-sections)
+  target_link_options(test_cgpops_problem PRIVATE LINKER:--gc-sections)
+endif()

@@ -1,0 +1,1 @@
+sre_add_test(test_double_float test_double_float.cu)

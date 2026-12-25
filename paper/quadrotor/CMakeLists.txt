@@ -1,0 +1,20 @@
+find_package(Eigen3 REQUIRED NO_MODULE)
+find_package(Threads REQUIRED)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# Acados compiles with host-specific SIMD instructions whereas the shared flight library uses baseline IEEE arithmetic.
+# Local symbol binding isolates shared C++ template instantiations inside each library so linking Acados cannot perturb
+# the simulated plant's RK4 trajectory.
+add_link_options(LINKER:-Bsymbolic)
+add_subdirectory(flight)
+if("sre" IN_LIST SRE_PAPER_PARTS)
+  add_subdirectory(sre)
+endif()
+if("acados" IN_LIST SRE_PAPER_PARTS)
+  add_subdirectory(acados)
+endif()
+if("crocoddyl" IN_LIST SRE_PAPER_PARTS)
+  add_subdirectory(crocoddyl)
+endif()
+if(SRE_BUILD_TESTS_AND_BENCHES)
+  add_subdirectory(tests)
+endif()

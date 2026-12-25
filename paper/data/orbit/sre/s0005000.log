@@ -1,0 +1,9 @@
+  SQP  0: J 1.070695305328e-03  C 5.261e-08  G 4.990e-02  Krylov    3  alpha 1.0000  morse 0 shift 0.00e+00 restoring 0
+  SQP  1: J 3.019730918659e-04  C 1.522e-01  G 1.498e+00  Krylov   11  alpha 1.0000  morse 1 shift 7.60e-08 restoring 0
+  SQP  2: J 2.905011185337e-04  C 6.283e-02  G 3.614e-01  Krylov    8  alpha 1.0000  morse 0 shift 0.00e+00 restoring 0
+  SQP  3: J 2.558527765762e-04  C 4.885e-03  G 9.156e-02  Krylov   11  alpha 1.0000  morse 0 shift 0.00e+00 restoring 0
+  SQP  4: J 2.538143044629e-04  C 6.148e-04  G 9.305e-03  Krylov    9  alpha 1.0000  morse 0 shift 0.00e+00 restoring 0
+  SQP  5: J 2.535060432971e-04  C 1.300e-06  G 5.095e-05  Krylov   10  alpha 1.0000  morse 0 shift 0.00e+00 restoring 0
+  SQP  6: J 2.535049697509e-04  C 8.371e-10  G 1.136e-08  Krylov    0  alpha 0.0000  morse 0 shift 0.00e+00 restoring 0
+lattice FP64, s = 5000 (2^12.29), s_j = 16, rho = 2: 6 SQP steps, Krylov 3-11, J* = 2.535049697509e-04, C 8.37e-10, G 1.14e-08
+solve 0.069 s (setup and first run 0.335 s), GPU memory 0.21 GiB

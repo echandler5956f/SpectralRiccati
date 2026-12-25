@@ -1,0 +1,2 @@
+add_executable(bench_batched_sqp bench_batched_sqp.cu)
+target_link_libraries(bench_batched_sqp PRIVATE sre_legendre)

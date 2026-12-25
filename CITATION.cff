@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: If you use this software, please cite the paper below.
+title: Spectral Riccati Equations
+type: software
+license: MIT
+authors:
+  - given-names: Ethan
+    family-names: Chandler
+    affiliation: Worcester Polytechnic Institute
+preferred-citation:
+  type: article
+  title: The Spectral Riccati Equations of Optimal Control
+  authors:
+    - given-names: Ethan
+      family-names: Chandler
+    - given-names: Guanrui
+      family-names: Li
+  status: preprint
+  year: 2027

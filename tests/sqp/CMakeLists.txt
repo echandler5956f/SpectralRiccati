@@ -1,0 +1,2 @@
+sre_add_test(test_orbit_sqp test_orbit_sqp.cu)
+target_link_libraries(test_orbit_sqp PRIVATE sre_legendre)
