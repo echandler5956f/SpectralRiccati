@@ -36,7 +36,6 @@ class SymbolicProblem:
         self.curvature_function = self.running_cost
         if problem.curvature == "lagrangian":
             self.curvature_function += ca.dot(self.costate, self.dynamics)
-        self.control_curvature_floor = problem.control_curvature_floor
 
     def stage_model(self):
         n = self.x.numel()
@@ -46,18 +45,11 @@ class SymbolicProblem:
             "stage.state_jacobian": ca.jacobian(self.dynamics, self.x),
             "stage.control_jacobian": ca.jacobian(self.dynamics, self.u),
             "stage.state_hessian": hessian[:n, :n],
-            "stage.control_hessian": self.with_curvature_floor(hessian[n:, n:]),
+            "stage.control_hessian": hessian[n:, n:],
             "stage.cross_hessian": hessian[:n, n:],
             "stage.state_gradient": ca.gradient(self.running_cost, self.x),
             "stage.control_gradient": ca.gradient(self.running_cost, self.u),
         }
-
-    def with_curvature_floor(self, control_hessian):
-        # Flooring diagonal entries of R bounds eliminated authority B R^{-1} B^T on nonconvex early iterates.
-        floored = ca.densify(control_hessian)
-        for k in range(floored.shape[0]):
-            floored[k, k] = ca.fmax(floored[k, k], self.control_curvature_floor)
-        return floored
 
     def terminal_model(self):
         hessian, gradient = ca.hessian(self.terminal_cost, self.x)

@@ -20,17 +20,13 @@ namespace sre::astrodynamics
             double horizon;
             double thrust;
             double steering_weight;
-            double curvature_floor;
         };
 
-        // Flooring the control Hessian at 0.1 w_u / T caps eliminated authority B R^{-1} B^T at ten times its
-        // cold-start scale when early iterates enter nonconvex steering angles.
         static Data benchmark(double horizon = 12000.0)
         {
             constexpr double kThrust = 5e-5;
             constexpr double kSteeringWeight = 0.1;
-            constexpr double kFloorFraction = 0.1;
-            return {horizon, kThrust, kSteeringWeight, kFloorFraction * kSteeringWeight / horizon};
+            return {horizon, kThrust, kSteeringWeight};
         }
 
         template <class Real>
@@ -94,8 +90,7 @@ namespace sre::astrodynamics
                 q[1 * 4 + 2] = q[2 * 4 + 1] = -l2 * inv_r;
                 q[2 * 4 + 2] = l1 * 2.0 * inv_r;
                 const double weight = d.steering_weight / d.horizon;
-                const double curvature = weight * cos(u) - d.thrust * (l1 * sin(u) + l2 * cos(u));
-                m.control_hessian[0] = curvature < d.curvature_floor ? d.curvature_floor : curvature;
+                m.control_hessian[0] = weight * cos(u) - d.thrust * (l1 * sin(u) + l2 * cos(u));
                 for (int r = 0; r < 4; ++r) m.cross_hessian[r] = m.state_gradient[r] = 0.0;
                 m.control_gradient[0] = weight * sin(u);
             }

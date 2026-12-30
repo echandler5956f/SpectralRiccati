@@ -18,7 +18,7 @@ namespace sre::cpu
     namespace
     {
         using astrodynamics::OrbitTransfer;
-        constexpr double kShortHorizon = 100.0, kControlShift = 2.0;
+        constexpr double kShortHorizon = 100.0, kControlShift = 2.5;
         constexpr int kNoneDiverging = -1, kPrintedProblems = 2;
 
         struct Outcome

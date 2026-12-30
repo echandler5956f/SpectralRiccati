@@ -30,12 +30,14 @@ def terminal_cost(x):
 
 def main():
     transfer = sre.Problem(states=4, controls=1, dynamics=dynamics, running_cost=running_cost,
-                           terminal_cost=terminal_cost, control_curvature_floor=0.01 / HORIZON)
+                           terminal_cost=terminal_cost)
     start = [1, 0, 1, 0]
     coast = sre.rollout(transfer, start, HORIZON)
     print(f"{'stages':>9}{'time [ms]':>11}{'error of J*':>13}  Krylov steps of each QP")
     for exponent in range(12, 19):
-        solution = sre.solve(transfer, start, HORIZON, 2**exponent, guess=coast)
+        # Above 2^16 stages GMRES converges in at most one step per QP, so we avoid preallocating a 50-vector basis.
+        restart = 50 if exponent <= 16 else 4
+        solution = sre.solve(transfer, start, HORIZON, 2**exponent, guess=coast, krylov_cycle_length=restart)
         error = abs(solution.objective / REFERENCE_OBJECTIVE - 1)
         print(f"{2**exponent:>9,}{1e3 * solution.solve_seconds:>11.1f}{error:>13.1e}  {solution.krylov_steps}")
 
