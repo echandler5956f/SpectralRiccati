@@ -25,6 +25,15 @@ namespace sre
     }
 
 #ifdef __CUDA_ARCH__
+    template <class T>
+    __device__ const T *sharedOfRank(const T *shared, [[maybe_unused]] int rank)
+    {
+#if __CUDA_ARCH__ >= 900
+        asm("mapa.shared::cluster.u64 %0, %1, %2;" : "=l"(shared) : "l"(shared), "r"(rank));
+#endif
+        return shared;
+    }
+
     // Compute capabilities below 8.0 lack hardware __reduce_max_sync and fall back to butterfly warp shuffles.
     __device__ inline unsigned warpMax(unsigned mask, unsigned x)
     {
@@ -37,10 +46,10 @@ namespace sre
     }
 #endif
 
-    // Team<W> unifies cooperative linear algebra across a single GPU thread, a warp segment, a 512-lane block, a
-    // multi-block cluster, or a CPU SIMD thread (W = kVectorThread). Multi-lane GPU teams carve 16-byte-aligned
-    // scratch arrays from TeamArena, single-lane GPU teams hold them in registers, and CPU vector threads align scratch
-    // arrays to 64-byte cache lines.
+    // Team<W> unifies cooperative linear algebra across a single GPU thread, a warp or subwarp, a multi-warp thread
+    // block, a multi-block cluster, or a CPU SIMD thread (W = kVectorThread). Multi-lane GPU teams carve
+    // 16-byte-aligned scratch arrays from TeamArena, single-lane GPU teams hold them in registers, and CPU vector
+    // threads align scratch arrays to 64-byte cache lines.
     template <int W>
     struct Team
     {
@@ -75,22 +84,31 @@ namespace sre
         template <int Count, class Load, class Store>
         SRE_HD void forEachStaged(Load &&load, Store &&store) const
         {
-            constexpr int PerLane = (Count + Width - 1) / Width;
-            decltype(load(0)) staged[PerLane];
+            constexpr int PerLane = (Count + Width - 1) / Width, Batch = PerLane < kWarpLanes ? PerLane : kWarpLanes;
+            for (int first = lane; first < Count; first += Batch * Width)
+            {
+                decltype(load(0)) staged[Batch];
 #pragma unroll
-            for (int i = 0; i < PerLane; ++i)
-                if (lane + i * Width < Count) staged[i] = load(lane + i * Width);
+                for (int i = 0; i < Batch; ++i)
+                    if (first + i * Width < Count) staged[i] = load(first + i * Width);
 #pragma unroll
-            for (int i = 0; i < PerLane; ++i)
-                if (lane + i * Width < Count) store(lane + i * Width, staged[i]);
+                for (int i = 0; i < Batch; ++i)
+                    if (first + i * Width < Count) store(first + i * Width, staged[i]);
+            }
         }
         template <class T, class Op>
         SRE_HD T reduce(T x, [[maybe_unused]] Op op) const
         {
-            static_assert(!Block, "reductions are warp-segment ones");
 #ifdef __CUDA_ARCH__
+            constexpr int Segment = Block ? kWarpLanes : W;
             if constexpr (W > 1)
-                for (int offset = W / 2; offset > 0; offset /= 2) x = op(x, __shfl_xor_sync(mask, x, offset, W));
+                for (int offset = Segment / 2; offset > 0; offset /= 2)
+                    x = op(x, __shfl_xor_sync(mask, x, offset, Segment));
+            if constexpr (Block)
+                x = combine<BlockLanes / kWarpLanes>(x, op, lane % BlockLanes / kWarpLanes,
+                                                     [](const T *partials, int warp) { return partials + warp; });
+            if constexpr (Cluster)
+                x = combine<Ranks>(x, op, 0, [](const T *partials, int rank) { return sharedOfRank(partials, rank); });
 #endif
             return x;
         }
@@ -107,6 +125,22 @@ namespace sre
             else if constexpr (W > 1) __syncwarp(mask);
 #endif
         }
+
+    private:
+#ifdef __CUDA_ARCH__
+        template <int Count, class T, class Op, class Locate>
+        __device__ T combine(T x, Op op, int own, Locate locate) const
+        {
+            T *partials = reinterpret_cast<T *>(scratch);
+            sync();
+            if (lane % kWarpLanes == 0 && (own > 0 || lane % BlockLanes == 0)) partials[own] = x;
+            sync();
+            x = *locate(partials, 0);
+            for (int k = 1; k < Count; ++k) x = op(x, *locate(partials, k));
+            sync();
+            return x;
+        }
+#endif
     };
 
     template <class T, int Count, int W>

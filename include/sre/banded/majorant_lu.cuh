@@ -55,6 +55,7 @@ namespace sre
             for (int s = 0; s < Slots; ++s)
                 if (team.lane + s * Lanes < Entries)
                     target[s][k * stride[s]] = __fmaf_ru(__fmul_ru(left_value[s], inverse), right_value[s], value[s]);
+            team.sync();
             if (team.lane == 0)
             {
                 lu.at(k, k) = inverse;

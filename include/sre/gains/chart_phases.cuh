@@ -10,15 +10,16 @@
 
 namespace sre
 {
-    // Node i pairs P_i from view i's right endpoint with Sigma_i from view i + 1's left endpoint.
-    // Inverting I + Sigma_i P_i gives the denominator X_i and control-projected numerator G_i of (49). Adding S_i^T X_i
-    // to B_i^T Y_i undoes the control shift that eliminates S in Section II-A.
-    template <int N, int M, class L, class Real>
+    // Node i pairs P_i from view i's right endpoint with Sigma_i from view i + 1's left endpoint to form the dual
+    // chart X_i = (I + Sigma_i P_i)^{-1} and Y_i = P_i X_i of (35). As noted below (49), for time-varying B_i and R_i
+    // we store and interpolate the control-projected numerator -R_i^{-1} (B_i^T Y_i + S_i^T X_i) directly, where
+    // adding S_i^T X_i undoes the cross-term shift of Section II-A.
+    template <int N, int M, class L>
     struct ChartNodes
     {
         static constexpr int Gain = M * N, F = N * N + Gain;
         int stages;
-        ViewField<const L, TriangleSize<N>> value_hessians, filter_covariances;
+        StateViewField<N, const L, TriangleSize<N>> value_hessians, filter_covariances;
         ItemField<const double, N * M> control_jacobians, cross_hessians;
         ItemField<const double, M * M> inverse_control_hessians;
         ItemField<double, F> nodal;
@@ -26,10 +27,10 @@ namespace sre
         template <int W>
         struct Work
         {
-            TeamMatrix<Real, N, N, W> hessian, covariance, x, y;
-            TeamMatrix<Real, N, M, W> control_jacobian, cross_hessian;
-            TeamMatrix<Real, M, M, W> inverse;
-            TeamMatrix<Real, M, N, W> projected, gain;
+            TeamMatrix<L, N, N, W> hessian, covariance, x, y;
+            TeamMatrix<L, N, M, W> control_jacobian, cross_hessian;
+            TeamMatrix<L, M, M, W> inverse;
+            TeamMatrix<L, M, N, W> projected, gain;
             SRE_HD explicit Work(TeamArena<W> &arena)
                 : hessian(arena), covariance(arena), x(arena), y(arena), control_jacobian(arena), cross_hessian(arena),
                   inverse(arena), projected(arena), gain(arena)
@@ -41,21 +42,23 @@ namespace sre
         SRE_HD void operator()(const Team<W> &team, int b, int i, Work<W> &work) const
         {
             const int views = stages + 1;
-            const TeamTile<Real, N, N, W> hessian = work.hessian.tile(), covariance = work.covariance.tile(),
-                                          x = work.x.tile(), y = work.y.tile();
-            const TeamTile<Real, N, M, W> control_jacobian = work.control_jacobian.tile(),
-                                          cross_hessian = work.cross_hessian.tile();
-            const TeamTile<Real, M, N, W> projected = work.projected.tile(), gain = work.gain.tile();
-            const TeamTile<Real, M, M, W> inverse = work.inverse.tile();
+            const TeamTile<L, N, N, W> hessian = work.hessian.tile(), covariance = work.covariance.tile(),
+                                       x = work.x.tile(), y = work.y.tile();
+            const TeamTile<L, N, M, W> control_jacobian = work.control_jacobian.tile(),
+                                       cross_hessian = work.cross_hessian.tile();
+            const TeamTile<L, M, N, W> projected = work.projected.tile(), gain = work.gain.tile();
+            const TeamTile<L, M, M, W> inverse = work.inverse.tile();
             teamLoad(team, value_hessians.template at<W>(b, views, i), hessian);
             teamLoad(team, filter_covariances.template at<W>(b, views, i + 1), covariance);
             teamLoad(team, control_jacobians.at(b, stages, i), control_jacobian);
             teamLoad(team, cross_hessians.at(b, stages, i), cross_hessian);
             teamLoad(team, inverse_control_hessians.at(b, stages, i), inverse);
+            // Form the bounded entire chart coordinates X_i = (I + Sigma_i P_i)^{-1} and Y_i = P_i X_i from (35).
             teamIdentity(team, x);
             teamAdd(team, x, covariance * hessian);
             teamInverse(team, x);
             teamAssign(team, y, hessian * x);
+            // Project Y_i into control space as -R_i^{-1} (B_i^T Y_i + S_i^T X_i), undoing the Section II-A shift.
             teamAssign(team, projected, transpose(control_jacobian) * y);
             teamAdd(team, projected, transpose(cross_hessian) * x);
             teamAssign(team, gain, -(inverse * projected));
@@ -79,7 +82,7 @@ namespace sre
         }
     };
 
-    // ChartGains recovers K(c) = G^poly(c) X^poly(c)^{-1} in (49) at each interpolated query point.
+    // ChartGains right-divides the interpolated control numerator by X^poly(c) to evaluate K^SRE(c) in (49).
     template <int N, int M>
     struct ChartGains
     {
@@ -108,13 +111,13 @@ namespace sre
     };
 
     // ChartPhases assembles the time-varying rational HJB gain chart of Section VI-F from the opposing Riccati and
-    // Kalman lattice scans. Writing the gain in dual-chart coordinates G^poly and X^poly as in (35) and (49) cancels
-    // the complex conjugate-point poles of Proposition 1. By Theorems 3 and 4, the rational chart avoids the Bernstein
-    // polynomial cap and tracks the continuous HJB gains across the horizon.
-    template <int N, int M, class L, class Real = double>
+    // Kalman lattice scans. Expressing the gain through the bounded entire coordinates (X_i, Y_i) in (35) and (49)
+    // cancels the complex conjugate-point poles of Proposition 1. By Theorems 3 and 4, the rational chart avoids the
+    // Bernstein polynomial cap and tracks the continuous HJB gains across the horizon.
+    template <int N, int M, class L>
     struct ChartPhases
     {
-        static constexpr int W = TeamWidthFor<N, double>;
+        static constexpr int W = TeamWidthFor<N, L>;
         const L *value_hessians, *filter_covariances;
         const double *control_jacobians, *cross_hessians, *inverse_control_hessians;
         ChartArrays<N, M> a;
@@ -122,8 +125,9 @@ namespace sre
         SRE_HD ChartPhases from(long b) const
         {
             const long views = a.stages + 1, s = a.stages;
-            return {value_hessians + b * TriangleSize<N> * views,
-                    filter_covariances + b * TriangleSize<N> * views,
+            const long hessians = b * StateViewField<N, L, TriangleSize<N>>::size(views);
+            return {value_hessians + hessians,
+                    filter_covariances + hessians,
                     control_jacobians + b * N * M * s,
                     cross_hessians + b * N * M * s,
                     inverse_control_hessians + b * M * M * s,
@@ -133,13 +137,13 @@ namespace sre
         template <IsMapping Map>
         SRE_HD void operator()(Map &map) const
         {
-            map.template spreadItems<W>(a.stages, ChartNodes<N, M, L, Real>{a.stages,
-                                                                            {value_hessians},
-                                                                            {filter_covariances},
-                                                                            {control_jacobians},
-                                                                            {cross_hessians},
-                                                                            {inverse_control_hessians},
-                                                                            {a.nodal}});
+            map.template spreadItems<W>(a.stages, ChartNodes<N, M, L>{a.stages,
+                                                                      {value_hessians},
+                                                                      {filter_covariances},
+                                                                      {control_jacobians},
+                                                                      {cross_hessians},
+                                                                      {inverse_control_hessians},
+                                                                      {a.nodal}});
         }
     };
 } // namespace sre

@@ -7,6 +7,7 @@
 #include "sre/runtime/device_buffer.hpp"
 #include "sre/team/team_launch.cuh"
 
+#include "../support/tile_layout.hpp"
 #include "banded_view_oracle.hpp"
 
 #include <gtest/gtest.h>
@@ -71,16 +72,19 @@ namespace sre
             TeamArena<W> measure{nullptr};
             typename Chain::template Work<float, W> sizing(measure);
             DeviceBuffer<char> workspace(measure.used);
-            DeviceBuffer<float> device_coefficients(coefficients.size()), device_modes(modes.size());
-            DeviceBuffer<float> effective(HamiltonianSize<N>), maps(4 * N * N * Rho);
+            const std::vector<float> tiles =
+                test::tileEntries<3 * N * Rho, N, W, float>(std::vector<double>(modes.begin(), modes.end()));
+            DeviceBuffer<float> device_coefficients(coefficients.size()), device_modes(tiles.size());
+            DeviceBuffer<float> effective(test::TileEntries<3 * N, N, W, float>),
+                maps(test::TileEntries<2 * N, 2 * N * Rho, W, float>);
             device_coefficients.upload(coefficients);
-            device_modes.upload(modes);
+            device_modes.upload(tiles);
             condenseKernel<Chain><<<1, W, kBlockTeamScratch>>>(device_coefficients.data(), device_modes.data(), tau,
                                                                Candidates::top(c), workspace.data(), effective.data(),
                                                                maps.data());
             EXPECT_EQ(cudaDeviceSynchronize(), cudaSuccess);
-            const std::vector<float> e = effective.download(), m = maps.download();
-            return test::closureOf(std::vector<double>(e.begin(), e.end()), std::vector<double>(m.begin(), m.end()), N);
+            return test::closureOf(test::denseEntries<3 * N, N, W>(effective.download()),
+                                   test::denseEntries<2 * N, 2 * N * Rho, W>(maps.download()), N);
         }
 
         template <class Step>

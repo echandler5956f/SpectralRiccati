@@ -41,11 +41,11 @@ namespace sre
                                                                                        Real(2));
         }
 
-        template <int N, class Real>
-        __global__ void __launch_bounds__(kBlockLanes) inverseKernel(Real *a)
+        template <int N, class Real, int W>
+        __global__ void __launch_bounds__(W) inverseKernel(Real *a)
         {
             extern __shared__ __align__(16) char scratch[];
-            teamInverse<N>(Team<kBlockLanes>{int(threadIdx.x), 0xffffffffu, scratch}, a);
+            teamInverse<N>(Team<W>{int(threadIdx.x), 0xffffffffu, scratch}, a);
         }
 
         template <int R, int K, int C, bool TransposeA, bool TransposeB, class Real, int Pad = 0, int W = kBlockLanes>
@@ -80,14 +80,14 @@ namespace sre
                 << R << " x " << K << " x " << C << " transposes " << TransposeA << TransposeB;
         }
 
-        template <int N, class Real>
+        template <int N, class Real, int W = kBlockLanes>
         void expectInverse(std::mt19937 &generator)
         {
             const std::vector<double> a = randomMatrix(N, N, generator);
             const std::vector<Real> cast(a.begin(), a.end());
             DeviceBuffer<Real> da(a.size());
             da.upload(cast);
-            inverseKernel<N, Real><<<1, kBlockLanes, kBlockTeamScratch>>>(da.data());
+            inverseKernel<N, Real, W><<<1, W, blockTeamScratch(W)>>>(da.data());
             ASSERT_EQ(cudaGetLastError(), cudaSuccess);
             const std::vector<Real> got = da.download();
             Dense inverse(N, N);
@@ -167,5 +167,20 @@ namespace sre
         expectInverse<72, float>(generator);
         expectInverse<144, float>(generator);
         expectInverse<144, double>(generator);
+    }
+
+    // Narrow-block inversions exercise uneven panel counts per warp, idle trailing warps, and identity-padded tail
+    // panels.
+    TEST(TeamBlockLinalg, InversesOfAnySizeOnNarrowBlocks)
+    {
+        std::mt19937 generator(13);
+        expectInverse<12, float, 128>(generator);
+        expectInverse<36, float, 128>(generator);
+        expectInverse<37, double, 128>(generator);
+        expectInverse<74, float, 256>(generator);
+        expectInverse<72, float, 128>(generator);
+        expectInverse<72, double, 256>(generator);
+        expectInverse<140, float>(generator);
+        expectInverse<101, float, 256>(generator);
     }
 } // namespace sre

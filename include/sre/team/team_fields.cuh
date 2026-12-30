@@ -16,7 +16,8 @@ namespace sre
     template <class In, class Item, int W>
     SRE_HD void teamStoreDense(const Team<W> &team, In in, Item item)
     {
-        team.template forEach<In::Count>([&](int e) { item[e] = typename Item::Scalar(in[e]); });
+        team.template forEachStaged<In::Count>([&](int e) { return typename Item::Scalar(in[e]); },
+                                               [&](int e, auto x) { item[e] = x; });
         team.sync();
     }
     template <class Item, class Out, int W>

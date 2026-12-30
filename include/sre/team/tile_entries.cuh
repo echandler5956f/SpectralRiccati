@@ -58,6 +58,14 @@ namespace sre
     }
 
     template <class Real, int N, int Stride, bool Padded, int W>
+    SRE_HD_PART void teamShiftDiagonal(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> out,
+                                       std::type_identity_t<Real> shift)
+    {
+        teamShiftDiagonalInPass(team, out, shift);
+        team.sync();
+    }
+
+    template <class Real, int N, int Stride, bool Padded, int W>
     SRE_HD_PART void teamIdentity(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> out)
     {
         team.template forEach<N * N>([&](int e) { out[e] = e / N == e % N ? Real(1) : Real(0); });
@@ -66,20 +74,63 @@ namespace sre
     template <class Real, int N, int Stride, bool Padded, int W>
     SRE_HD_PART void teamInverse(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> a)
     {
-        static_assert(Stride == N, "lanes invert contiguous matrices");
-        teamInverse<N>(team, a.entries);
+        teamInverse<N, Stride>(team, a.entries);
     }
+    template <class Real, int N, int StrideOut, bool PaddedOut, int Stride, bool Transposed, bool Padded, int W>
+    SRE_HD_PART void teamInverse(const Team<W> &team, Tile<Real, N, N, StrideOut, false, PaddedOut> out,
+                                 Tile<Real, N, N, Stride, Transposed, Padded> a)
+    {
+        if constexpr (Team<W>::Block && !Team<W>::Cluster)
+            blockInverse<N, Stride, StrideOut, Transposed>(team, a.entries, out.entries);
+        else
+        {
+            teamCopy(team, out, a);
+            teamInverse(team, out);
+        }
+    }
+    template <bool Transposed, class Matrix>
+    SRE_HD_PART auto transposeIf(Matrix a)
+    {
+        if constexpr (Transposed) return transpose(a);
+        else return a;
+    }
+
+    // Closing a Riccati or Kalman step in (48) inverts I + M P, where scales in M and P can differ by ten orders of
+    // magnitude. CPU threads search pivots across each row, whereas GPU teams search down each column. GPU teams
+    // therefore invert (I + M P)^T = I + P M so pivot selection follows P rather than M, and resolventIn views the
+    // result as (I + M P)^{-1} on both backends.
+    template <int W, class Matrix>
+    SRE_HD_PART auto resolventIn(Matrix tile)
+    {
+        return transposeIf<W != kVectorThread>(tile);
+    }
+    template <class Real, int N, int Stride, bool Padded, class Matrix, int W>
+    SRE_HD_PART void teamResolvent(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> out, Matrix loop)
+    {
+        teamCopy(team, out, resolventIn<W>(loop));
+        teamShiftDiagonal(team, out, Real(1));
+        teamInverse(team, out);
+    }
+
+    // Block teams retain both triangles of a symmetric product in global memory, deferring symmetrization until packed
+    // storage to avoid an extra read-modify-write pass.
     template <class Real, int N, int Stride, bool Padded, int W>
     SRE_HD_PART void teamSymmetrize(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> a)
     {
-        static_assert(Stride == N, "lanes symmetrize contiguous matrices");
-        teamSymmetrize<N>(team, a.entries);
+        if constexpr (!Team<W>::Block)
+        {
+            static_assert(Stride == N, "warp teams average contiguous matrices");
+            teamSymmetrize<N>(team, a.entries);
+        }
     }
     template <class Real, int N, int Stride, bool Padded, int W>
     SRE_HD_PART void teamSymmetrizePair(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> a,
                                         Tile<Real, N, N, Stride, false, Padded> b)
     {
-        static_assert(Stride == N, "lanes symmetrize contiguous matrices");
-        teamSymmetrizePair<N>(team, a.entries, b.entries);
+        if constexpr (!Team<W>::Block)
+        {
+            static_assert(Stride == N, "warp teams average contiguous matrices");
+            teamSymmetrizePair<N>(team, a.entries, b.entries);
+        }
     }
 } // namespace sre

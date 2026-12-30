@@ -12,7 +12,8 @@ namespace sre
 {
     // AffineSweep runs the backward gradient and forward state recurrences of Algorithm 2 using transition increments.
     // Systems with at most four states keep the entire vector in registers on a single thread.
-    // Larger systems assign one row per lane and broadcast the state through shared team memory.
+    // Larger systems distribute rows cyclically across a warp segment and broadcast the state through shared team
+    // memory.
     // Vectorized arena loads avoid N serial warp shuffles per step.
     template <class Real, int N, bool Back>
     struct AffineSweep
@@ -40,11 +41,13 @@ namespace sre
         }
 
         template <int W>
+        static constexpr int HeldRows = (N + Team<W>::Width - 1) / Team<W>::Width;
+
+        template <int W>
         struct Work
         {
-            static_assert(Team<W>::Width == 1 || W >= N, "a chunk's team is a thread, or a lane a row");
             static constexpr int Exchange = (N + WidestRun<Real> - 1) / WidestRun<Real> * WidestRun<Real>;
-            Real y[Team<W>::Width == 1 ? N : 1];
+            Real y[HeldRows<W>];
             TeamArray<Real, Exchange, W> exchange;
             SRE_HD explicit Work(TeamArena<W> &arena) : exchange(arena) {}
             SRE_HD Real *value() { return y; }
@@ -54,8 +57,8 @@ namespace sre
         SRE_HD void advance(const Team<W> &team, const Fields &at, int i, Real *y, Work<W> &work) const
         {
             const int stride = int(at.stride);
-            const auto transitions = viewItem<W, N * N>(at.transitions, stride, i);
-            const auto offset = viewItem<W, N>(at.offsets, stride, i);
+            const auto transitions = viewItem<W, N * N, ViewLayoutFor<N>>(at.transitions, stride, i);
+            const auto offset = viewItem<W, N, ViewLayoutFor<N>>(at.offsets, stride, i);
             if constexpr (Team<W>::Width == 1)
             {
                 Real entries[N];
@@ -67,24 +70,45 @@ namespace sre
             }
             else
             {
-                constexpr int Run = WidestRun<Real>;
-                const int r = team.lane < N ? team.lane : 0;
-                Real row[N];
-#pragma unroll
-                for (int c = 0; c < N; ++c) row[c] = Real(transitions[Backward ? c * N + r : r * N + c]);
-                Real sum = Real(offset[r]) + y[0];
+                // Staging at most 32 transition entries per lane per pass bounds register pressure across held rows.
+                constexpr int Run = WidestRun<Real>, Held = HeldRows<W>, Batch = kWarpLanes / Held / Run * Run;
                 Real *value = work.exchange.data();
-                if (team.lane < N) value[team.lane] = y[0];
+                Real sum[Held], entries[Held][Batch];
+                auto row = [&](int h) { return team.lane + h * W < N ? team.lane + h * W : 0; };
+                auto loadColumns = [&](int first)
+                {
+#pragma unroll
+                    for (int h = 0; h < Held; ++h)
+#pragma unroll
+                        for (int c = first; c < first + Batch && c < N; ++c)
+                            entries[h][c - first] = Real(transitions[Backward ? c * N + row(h) : row(h) * N + c]);
+                };
+                loadColumns(0);
+#pragma unroll
+                for (int h = 0; h < Held; ++h) sum[h] = Real(offset[row(h)]) + y[h];
+                forOwn(team, y,
+                       [&](int e, Real &mine)
+                       {
+                           if (e < N) value[e] = mine;
+                       });
                 team.sync();
 #pragma unroll
-                for (int c = 0; c < N; c += Run)
+                for (int first = 0; first < N; first += Batch)
                 {
-                    const EntryRun<Run, Real> entries = loadRun<Run>(value + c);
+                    if (first > 0) loadColumns(first);
 #pragma unroll
-                    for (int u = 0; u < Run; ++u)
-                        if (c + u < N) sum += row[c + u] * entries.v[u];
+                    for (int c = first; c < first + Batch && c < N; c += Run)
+                    {
+                        const EntryRun<Run, Real> x = loadRun<Run>(value + c);
+#pragma unroll
+                        for (int u = 0; u < Run; ++u)
+#pragma unroll
+                            for (int h = 0; h < Held; ++h)
+                                if (c + u < N) sum[h] += entries[h][c + u - first] * x.v[u];
+                    }
                 }
-                y[0] = sum;
+#pragma unroll
+                for (int h = 0; h < Held; ++h) y[h] = sum[h];
             }
         }
         template <int W>
@@ -100,7 +124,7 @@ namespace sre
         template <int W>
         SRE_HD void storeOffset(const Team<W> &team, const Fields &at, int i, Real *y) const
         {
-            const auto offset = viewItem<W, N>(at.offsets, at.stride, i);
+            const auto offset = viewItem<W, N, ViewLayoutFor<N>>(at.offsets, at.stride, i);
             forOwn(team, y,
                    [&](int e, Real &mine)
                    {
@@ -110,13 +134,13 @@ namespace sre
         template <int W>
         SRE_HD void loadValue(const Team<W> &team, const Fields &at, int i, Real *y) const
         {
-            const auto value = viewItem<W, N>(at.values, at.stride, i);
+            const auto value = viewItem<W, N, ViewLayoutFor<N>>(at.values, at.stride, i);
             forOwn(team, y, [&](int e, Real &mine) { mine = e < N ? Real(value[e]) : Real(0); });
         }
         template <int W>
         SRE_HD void storeValue(const Team<W> &team, const Fields &at, int i, Real *y) const
         {
-            const auto value = viewItem<W, N>(at.values, at.stride, i);
+            const auto value = viewItem<W, N, ViewLayoutFor<N>>(at.values, at.stride, i);
             forOwn(team, y,
                    [&](int e, Real &mine)
                    {
@@ -128,12 +152,8 @@ namespace sre
         template <int W, class F>
         SRE_HD static void forOwn(const Team<W> &team, Real *y, F &&f)
         {
-            if constexpr (Team<W>::Width == 1)
-            {
 #pragma unroll
-                for (int e = 0; e < N; ++e) f(e, y[e]);
-            }
-            else f(team.lane, y[0]);
+            for (int h = 0; h < HeldRows<W>; ++h) f(team.lane + h * Team<W>::Width, y[h]);
         }
     };
 

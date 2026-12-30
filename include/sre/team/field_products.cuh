@@ -34,13 +34,6 @@ namespace sre
         return {a.item};
     }
 
-    template <bool Transposed, class Matrix>
-    SRE_HD_PART auto transposeIf(Matrix a)
-    {
-        if constexpr (Transposed) return transpose(a);
-        else return a;
-    }
-
     template <class Item, int R, int C, bool Transposed, class In>
     SRE_HD_PART TileProduct<FieldMatrix<Item, R, C, Transposed>, Tile<In, C, 1>>
     operator*(FieldMatrix<Item, R, C, Transposed> a, Tile<In, C, 1> x)

@@ -22,12 +22,12 @@ namespace sre
         template <int W>
         struct Work
         {
-            TeamMatrix<double, N, 1, W> gradient, state_forcing, costate_residual;
-            TeamMatrix<double, M, 1, W> control_shift, control_residual;
-            TeamMatrix<double, N, N, W> drift, authority, curvature;
-            TeamMatrix<double, M, M, W> inverse, count;
-            TeamMatrix<double, M, N, W> shift;
-            TeamMatrix<double, N, M, W> spread, control_jacobian, cross_hessian;
+            TeamMatrix<K, N, 1, W> gradient, state_forcing, costate_residual;
+            TeamMatrix<K, M, 1, W> control_shift, control_residual;
+            TeamMatrix<K, N, N, W> drift, authority, curvature;
+            TeamMatrix<K, M, M, W> inverse, count;
+            TeamMatrix<K, M, N, W> shift;
+            TeamMatrix<K, N, M, W> spread, control_jacobian, cross_hessian;
             SRE_HD explicit Work(TeamArena<W> &arena)
                 : gradient(arena), state_forcing(arena), costate_residual(arena), control_shift(arena),
                   control_residual(arena), drift(arena), authority(arena), curvature(arena), inverse(arena),
@@ -41,17 +41,17 @@ namespace sre
         {
             const SqpArrays<N, M, K> &a = state.a;
             const long s = a.stages;
-            const double delta = state.control.shifts[b];
-            const TeamTile<double, N, N, W> drift = w.drift.tile(), authority = w.authority.tile(),
-                                            curvature = w.curvature.tile();
-            const TeamTile<double, N, M, W> control_jacobian = w.control_jacobian.tile(),
-                                            cross_hessian = w.cross_hessian.tile(), spread = w.spread.tile();
-            const TeamTile<double, M, M, W> inverse = w.inverse.tile(), count = w.count.tile();
-            const TeamTile<double, M, N, W> shift = w.shift.tile();
-            const TeamTile<double, M, 1, W> control_residual = w.control_residual.tile(),
-                                            control_shift = w.control_shift.tile();
-            const TeamTile<double, N, 1, W> costate_residual = w.costate_residual.tile(), gradient = w.gradient.tile(),
-                                            state_forcing = w.state_forcing.tile();
+            const K delta = K(state.control.shifts[b]);
+            const TeamTile<K, N, N, W> drift = w.drift.tile(), authority = w.authority.tile(),
+                                       curvature = w.curvature.tile();
+            const TeamTile<K, N, M, W> control_jacobian = w.control_jacobian.tile(),
+                                       cross_hessian = w.cross_hessian.tile(), spread = w.spread.tile();
+            const TeamTile<K, M, M, W> inverse = w.inverse.tile(), count = w.count.tile();
+            const TeamTile<K, M, N, W> shift = w.shift.tile();
+            const TeamTile<K, M, 1, W> control_residual = w.control_residual.tile(),
+                                       control_shift = w.control_shift.tile();
+            const TeamTile<K, N, 1, W> costate_residual = w.costate_residual.tile(), gradient = w.gradient.tile(),
+                                       state_forcing = w.state_forcing.tile();
             teamLoad(team, a.state_jacobians.at(b, s, i), drift);
             teamLoad(team, a.control_jacobians.at(b, s, i), control_jacobian);
             teamLoad(team, a.state_hessians.at(b, s, i), curvature);
@@ -64,8 +64,8 @@ namespace sre
                 teamIdentity(team, curvature);
                 teamIdentity(team, inverse);
                 teamZeroInPass(team, cross_hessian);
-                team.template forEach<M>([&](int r) { control_residual[r] -= a.control_gradients(b, r, s, i); });
-                team.template forEach<N>([&](int r) { costate_residual[r] -= a.state_gradients(b, r, s, i); });
+                team.template forEach<M>([&](int r) { control_residual[r] -= K(a.control_gradients(b, r, s, i)); });
+                team.template forEach<N>([&](int r) { costate_residual[r] -= K(a.state_gradients(b, r, s, i)); });
                 team.sync();
             }
             teamShiftDiagonalInPass(team, curvature, delta);

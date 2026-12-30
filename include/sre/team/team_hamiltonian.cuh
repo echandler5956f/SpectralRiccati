@@ -40,27 +40,19 @@ namespace sre
         SRE_HD_PART TeamTile<Real, N, N, W> curvature() const { return blocks.template rows<N>(2 * N); }
     };
 
-    template <int N, class Real, int W, class Value>
-    SRE_HD void teamExpandHamiltonian(const Team<W> &team, Value &&value, HamiltonianView<N, Real, W> h)
+    template <int N, class Real, int W>
+    SRE_HD void expandHamiltonianEntry(Real x, int e, HamiltonianView<N, Real, W> h)
     {
-        constexpr int T = TriangleSize<N>, E = PackedHamiltonianSize<N>, Width = Team<W>::Width;
-#pragma unroll
-        for (int l = 0; l < (E + Width - 1) / Width; ++l)
+        constexpr int T = TriangleSize<N>;
+        if (e < N * N)
         {
-            const int e = team.lane + l * Width;
-            if (e >= E) continue;
-            const Real x = value(l);
-            if (e < N * N)
-            {
-                h.drift()[e] = x;
-                continue;
-            }
-            int r, c;
-            packedEntry<N>((e - N * N) % T, r, c);
-            const auto block = e < N * N + T ? h.authority() : h.curvature();
-            block(r, c) = block(c, r) = x;
+            h.drift()[e] = x;
+            return;
         }
-        team.sync();
+        int r, c;
+        packedEntry<N>((e - N * N) % T, r, c);
+        const auto block = e < N * N + T ? h.authority() : h.curvature();
+        block(r, c) = block(c, r) = x;
     }
 
     template <int N, class Real, int W>

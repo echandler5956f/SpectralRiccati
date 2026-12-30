@@ -57,21 +57,37 @@ namespace sre
         SRE_HD static long size(long items) { return Entries * items; }
     };
 
-    // View fields are accessed only by per-view teams, so GPU warp teams interleave entries across views for
-    // coalescing while Team<kVectorThread> packs each view's entries contiguously for SIMD loads.
-    template <int W, int Entries, class T, class Items>
+    // Per-view teams with 2N <= 16 pack multiple views per warp and interleave entries across views for coalescing.
+    // Larger GPU teams span at least one warp and store each view contiguously with 16-byte padding, while
+    // Team<kVectorThread> packs each view without padding for SIMD loads.
+    enum class ViewLayout
+    {
+        Interleaved,
+        Adjacent
+    };
+    template <int N>
+    inline constexpr ViewLayout ViewLayoutFor = 2 * N > 16 ? ViewLayout::Adjacent : ViewLayout::Interleaved;
+
+    SRE_HD constexpr int storedEntries(int entries, ViewLayout layout)
+    {
+        return layout == ViewLayout::Adjacent ? (entries + kPacket - 1) / kPacket * kPacket : entries;
+    }
+
+    template <int W, int Entries, ViewLayout Layout, class T, class Items>
     SRE_HD_PART auto viewItem(T *field, Items views, long view)
     {
-        if constexpr (W == kVectorThread) return adjacentItem<Entries>(field + view * Entries);
+        if constexpr (W == kVectorThread || Layout == ViewLayout::Adjacent)
+            return adjacentItem<Entries>(field + view * storedEntries(Entries, Layout));
         else return FieldItem<T, Entries, Items>{field + view, views};
     }
 
-    template <class T, int Entries>
+    template <class T, int Entries, ViewLayout Layout>
     struct ViewField
     {
+        static constexpr int Stored = storedEntries(Entries, Layout);
         T *data;
 
-        SRE_HD_PART operator ViewField<const T, Entries>() const
+        SRE_HD_PART operator ViewField<const T, Entries, Layout>() const
             requires(!std::is_const_v<T>)
         {
             return {data};
@@ -79,10 +95,12 @@ namespace sre
         template <int W, class Items>
         SRE_HD_PART auto at(long b, Items views, long view) const
         {
-            return viewItem<W, Entries>(data + b * Entries * views, views, view);
+            return viewItem<W, Entries, Layout>(data + b * Stored * views, views, view);
         }
-        SRE_HD static long size(long views) { return Entries * views; }
+        SRE_HD static long size(long views) { return Stored * views; }
     };
+    template <int N, class T, int Entries>
+    using StateViewField = ViewField<T, Entries, ViewLayoutFor<N>>;
 
     template <class T, int Entries>
     struct ProblemField

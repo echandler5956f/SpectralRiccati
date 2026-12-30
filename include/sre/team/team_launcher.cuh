@@ -39,10 +39,10 @@ namespace sre
         cudaLaunchConfig_t config = {};
         config.gridDim = dim3(unsigned(teams * shape.ranks()));
         config.blockDim = dim3(shape.threads());
-        config.dynamicSmemBytes = kBlockTeamScratch;
+        config.dynamicSmemBytes = blockTeamScratch(shape.width);
         config.stream = stream;
         config.attrs = &cluster;
-        config.numAttrs = deviceHasClusters();
+        config.numAttrs = shape.ranks() > 1;
         return config;
     }
 
@@ -121,6 +121,8 @@ namespace sre
             if (bytes_ > 0)
                 shared_per_block_ = int(std::min<unsigned long>(
                     shared_per_block_, deviceAttribute(cudaDevAttrMaxSharedMemoryPerBlockOptin) / bytes_));
+            // Arenas exceeding per-block opt-in shared memory fall back exclusively to global workspace slots.
+            if (shared_per_block_ == 0) return;
             SRE_CUDA(cudaFuncSetAttribute(kernels_.shared_arenas, cudaFuncAttributeMaxDynamicSharedMemorySize,
                                           int(bytes_ * shared_per_block_)));
             const int threads = shared_per_block_ * shape_.width;
@@ -131,7 +133,7 @@ namespace sre
 
         long residentSlots() const
         {
-            if (shape_.block() && deviceHasClusters())
+            if (shape_.ranks() > 1)
             {
                 cudaLaunchAttribute cluster;
                 const cudaLaunchConfig_t config = blockTeamLaunch(shape_, 1, nullptr, cluster);
@@ -139,7 +141,7 @@ namespace sre
                 SRE_CUDA(cudaOccupancyMaxActiveClusters(&clusters, kernels_.global_slots, &config));
                 return clusters;
             }
-            const std::size_t shared = shape_.block() ? kBlockTeamScratch : 0;
+            const std::size_t shared = shape_.block() ? blockTeamScratch(shape_.width) : 0;
             return long(residentBlocks(kernels_.global_slots, shape_.threads(), shared)) *
                    deviceAttribute(cudaDevAttrMultiProcessorCount) * shape_.perBlock();
         }

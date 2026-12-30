@@ -134,7 +134,7 @@ namespace sre
             expectMatchesDense<6, 24>(sizes);
         }
 
-        constexpr double kNormSlack = 1e-3;
+        constexpr double kPowerSlack = 0.05;
 
         template <int N, int Rho, int Depth>
         __global__ void normBoundsKernel(const double *modes, double tau, float *h, float *frame)
@@ -175,9 +175,10 @@ namespace sre
                 {
                     const Dense b = t.cwiseInverse().asDiagonal() * (v.tau * v.modes[k]) * t.asDiagonal();
                     const double norm = Eigen::JacobiSVD<Dense>(b).singularValues()(0);
+                    const Dense majorant = b.cwiseAbs();
+                    const double largest = Eigen::JacobiSVD<Dense>(majorant).singularValues()(0);
                     EXPECT_GE(bounds[k], norm) << "k " << k;
-                    if (k < kSpectralModes)
-                        EXPECT_LE(bounds[k], std::pow(double(Pair), 1.0 / 16.0) * norm * (1 + kNormSlack)) << "k " << k;
+                    EXPECT_LE(bounds[k], largest * (1 + kPowerSlack)) << "k " << k;
                 }
             }
         }

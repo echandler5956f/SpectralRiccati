@@ -1,8 +1,9 @@
 #pragma once
 
-#include "sre/linalg/matrix.hpp"
 #include "sre/linalg/packed.hpp"
+#include "sre/runtime/load_batches.hpp"
 #include "sre/sqp/sqp_storage.hpp"
+#include "sre/team/team.cuh"
 
 namespace sre
 {
@@ -13,7 +14,15 @@ namespace sre
     {
         SqpState<N, M, K> state;
 
-        SRE_DEVICE void operator()(int b, int i) const
+        template <int W>
+        struct Work
+        {
+            TeamArray<double, M, W> stationarity;
+            SRE_HD explicit Work(TeamArena<W> &arena) : stationarity(arena) {}
+        };
+
+        template <int W>
+        SRE_HD void operator()(const Team<W> &team, int b, int i, Work<W> &work) const
         {
             const SqpArrays<N, M, K> &a = state.a;
             const long s = a.stages;
@@ -22,21 +31,28 @@ namespace sre
             const auto jacobian = a.control_jacobians.at(b, s, i), cross = a.cross_hessians.at(b, s, i);
             const auto nu = a.costates.at(b, s, i);
             const auto inverse = a.inverse_control_hessians.at(b, s, i);
-            Vector<double, M> right_hand_side;
-            for (int c = 0; c < M; ++c)
-            {
-                double sum = restoration ? 0.0 : a.control_gradients(b, c, s, i);
-                for (int r = 0; r < N; ++r)
-                    sum += jacobian[r * M + c] * (nu[r] + double(z[N + r])) +
-                           (restoration ? 0.0 : cross[r * M + c] * double(z[r]));
-                right_hand_side(c, 0) = sum;
-            }
-            for (int r = 0; r < M; ++r)
-            {
-                double value = 0;
-                for (int c = 0; c < M; ++c) value -= inverse[r * M + c] * right_hand_side(c, 0);
-                a.control_steps(b, r, s, i) = value;
-            }
+            double *stationarity = work.stationarity.data();
+            team.template forEach<M>(
+                [&](int c)
+                {
+                    double sum = restoration ? 0.0 : a.control_gradients(b, c, s, i);
+                    forBatches(N,
+                               [&](int r)
+                               {
+                                   sum += jacobian[r * M + c] * (nu[r] + double(z[N + r])) +
+                                          (restoration ? 0.0 : cross[r * M + c] * double(z[r]));
+                               });
+                    stationarity[c] = sum;
+                });
+            team.sync();
+            team.template forEach<M>(
+                [&](int r)
+                {
+                    double value = 0;
+                    forBatches(M, [&](int c) { value -= inverse[r * M + c] * stationarity[c]; });
+                    a.control_steps(b, r, s, i) = value;
+                });
+            team.sync();
         }
     };
 
@@ -45,15 +61,34 @@ namespace sre
     {
         SqpState<N, M, K> state;
 
-        SRE_HD void operator()(int b) const
+        template <int W>
+        struct Work
+        {
+            TeamArray<double, N, W> step;
+            SRE_HD explicit Work(TeamArena<W> &arena) : step(arena) {}
+        };
+
+        template <int W>
+        SRE_HD void operator()(const Team<W> &team, int b, int, Work<W> &work) const
         {
             const SqpArrays<N, M, K> &a = state.a;
-            Vector<double, N> step;
-            for (int c = 0; c < N; ++c) step(c, 0) = a.horizons[b] * double(a.solution(b, c, a.stages, 0));
-            const Vector<double, N> target = loadSymmetric<double, N>(a.terminal_hessians.at(b), 1, 0) * step +
-                                             loadVector<double, N>(a.terminal_gradients.at(b), 1, 0);
-            storeVector(step, a.terminal_steps.at(b), 1, 0);
-            storeVector(target, a.terminal_targets.at(b), 1, 0);
+            const double *hessian = a.terminal_hessians.at(b);
+            double *step = work.step.data();
+            team.template forEach<N>(
+                [&](int c)
+                {
+                    step[c] = a.horizons[b] * double(a.solution(b, c, a.stages, 0));
+                    a.terminal_steps(b, c) = step[c];
+                });
+            team.sync();
+            team.template forEach<N>(
+                [&](int r)
+                {
+                    double sum = 0;
+                    forBatches(N, [&](int c) { sum += hessian[packedIndex<N>(r, c)] * step[c]; });
+                    a.terminal_targets(b, r) = sum + a.terminal_gradients(b, r);
+                });
+            team.sync();
         }
     };
 

@@ -16,10 +16,10 @@ namespace sre
         LatticeShape shape;
         const double *widths, *horizons;
         ItemField<const KrylovReal, Modes> local_forcing;
-        ViewField<const Real, Maps> forcing_maps;
-        ViewField<const Real, TriangleSize<N>> value_hessians;
-        ViewField<const Real, N * N> transitions, resolvents;
-        ViewField<Real, N> gradient_offsets, state_offsets;
+        StateViewField<N, const Real, Maps> forcing_maps;
+        StateViewField<N, const Real, TriangleSize<N>> value_hessians;
+        StateViewField<N, const Real, N * N> transitions, resolvents;
+        StateViewField<N, Real, N> gradient_offsets, state_offsets;
 
         template <int W>
         struct Work
@@ -49,13 +49,14 @@ namespace sre
                                                [&](int c, KrylovReal value) { forcing[c] = Real(value); });
             team.sync();
             teamAssign(team, displacements,
-                       fieldMatrix<Pair, Modes>(forcing_maps.template at<W>(b, views, j)) * forcing);
+                       transpose(fieldMatrix<Modes, Pair>(forcing_maps.template at<W>(b, views, j))) * forcing);
             teamForEntriesInPass(team, [tau](auto &x) { x *= tau; }, state);
             teamForEntriesInPass(team, [tau](auto &x) { x *= -tau; }, gradient);
             team.sync();
             teamAssign(team, hessian_displacement,
                        fieldMatrix<N, N>(value_hessians.template at<W>(b, views, j)) * state);
-            teamAssignInPass(team, state_offset, fieldMatrix<N, N>(resolvents.template at<W>(b, views, j)) * state);
+            teamAssignInPass(team, state_offset,
+                             transpose(fieldMatrix<N, N>(resolvents.template at<W>(b, views, j))) * state);
             teamForEntries(team, [](auto &y, const auto &x) { y += x; }, gradient, hessian_displacement);
             teamAdd(team, gradient,
                     transpose(fieldMatrix<N, N>(transitions.template at<W>(b, views, j))) * hessian_displacement);
@@ -68,9 +69,9 @@ namespace sre
     struct StateOffsets
     {
         LatticeShape shape;
-        ViewField<const Real, TriangleSize<N>> authorities;
-        ViewField<const Real, N> gradients;
-        ViewField<Real, N> state_offsets;
+        StateViewField<N, const Real, TriangleSize<N>> authorities;
+        StateViewField<N, const Real, N> gradients;
+        StateViewField<N, Real, N> state_offsets;
 
         template <int W>
         struct Work
@@ -96,8 +97,8 @@ namespace sre
     struct NodalPairs
     {
         LatticeShape shape;
-        ViewField<const Real, N> states, gradients;
-        ViewField<const Real, TriangleSize<N>> value_hessians;
+        StateViewField<N, const Real, N> states, gradients;
+        StateViewField<N, const Real, TriangleSize<N>> value_hessians;
         ItemField<KrylovReal, 2 * N> pairs;
 
         template <int W>

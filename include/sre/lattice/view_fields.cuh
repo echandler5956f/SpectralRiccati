@@ -11,25 +11,33 @@
 
 namespace sre
 {
-    // Accumulating all Rho local modes of (46) across packed Hamiltonian entries in registers keeps stencil loads in
-    // flight before each completed mode expands once into dense blocks.
+    // Accumulating Rho local modes of (46) for kModeEntries packed Hamiltonian entries at a time bounds register
+    // pressure at large N while keeping stencil loads in flight.
+    inline constexpr int kModeEntries = 4;
+
     template <class Real, int N, int Rho, int Nodes, class KrylovReal, int W>
     SRE_HD void teamLocalModes(const Team<W> &team, const KrylovReal *nodal, long stages,
                                const Real (&weights)[Rho][Nodes], LocalModes<Real, N, Rho, W> modes)
     {
-        constexpr int PackedSize = PackedHamiltonianSize<N>, PerLane = (PackedSize + W - 1) / W;
-        Real packed[Rho][PerLane] = {};
+        constexpr int PackedSize = PackedHamiltonianSize<N>;
+        for (int first = team.lane; first < PackedSize; first += kModeEntries * W)
+        {
+            Real packed[Rho][kModeEntries] = {};
 #pragma unroll
-        for (int i = 0; i < Nodes; ++i)
+            for (int i = 0; i < Nodes; ++i)
 #pragma unroll
-            for (int l = 0; l < PerLane; ++l)
-            {
-                const int e = team.lane + l * W;
-                if (e >= PackedSize) continue;
-                const Real value = Real(nodal[e * stages + i]);
-                for (int k = 0; k < Rho; ++k) packed[k][l] = multiplyAdd(weights[k][i], value, packed[k][l]);
-            }
-        for (int k = 0; k < Rho; ++k) teamExpandHamiltonian(team, [&](int l) { return packed[k][l]; }, modes[k]);
+                for (int l = 0; l < kModeEntries; ++l)
+                {
+                    const int e = first + l * W < PackedSize ? first + l * W : 0;
+                    const Real value = Real(nodal[e * stages + i]);
+                    for (int k = 0; k < Rho; ++k) packed[k][l] = multiplyAdd(weights[k][i], value, packed[k][l]);
+                }
+#pragma unroll
+            for (int l = 0; l < kModeEntries; ++l)
+                for (int k = 0; k < Rho && first + l * W < PackedSize; ++k)
+                    expandHamiltonianEntry(packed[k][l], first + l * W, modes[k]);
+        }
+        team.sync();
     }
 
     template <class Real, int N, int Rho, class KrylovReal = double>
@@ -41,8 +49,8 @@ namespace sre
         const KrylovReal *nodal_hamiltonians;
         const int *stencil_first;
         const double *stencil_weights;
-        ViewField<Field, TripleSize<N>> triples;
-        ViewField<Field, ForcingMapSize<N, Rho>> forcing_maps;
+        StateViewField<N, Field, TripleSize<N>> triples;
+        StateViewField<N, Field, ForcingMapSize<N, Rho>> forcing_maps;
 
         SRE_HD Real tau(int b, int j) const { return Real(horizons[b] * view_widths[j]); }
 
@@ -69,7 +77,7 @@ namespace sre
             teamStoreTriple(team,
                             TripleTiles<Real, N, W>{effective.drift(), effective.authority(), effective.curvature()},
                             triples.template at<W>(b, shape.views, j));
-            teamStore(team, maps, forcing_maps.template at<W>(b, shape.views, j));
+            teamStore(team, transpose(maps), forcing_maps.template at<W>(b, shape.views, j));
         }
     };
 } // namespace sre

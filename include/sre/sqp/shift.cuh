@@ -1,16 +1,16 @@
 #pragma once
 
-#include "sre/lattice/view_factor_kernels.cuh"
+#include "sre/lattice/morse_index.cuh"
 #include "sre/sqp/sqp_storage.hpp"
 
 namespace sre
 {
     // Primal-dual inertia regularization shifts Q and R by delta I until the total Haynsworth Morse index reaches zero.
-    // Each step starts unshifted unless the prior accepted shift exceeds the curvature floor, where a decayed warm
-    // start avoids a wasted factorization. Exhausting max_shift_rounds halts the problem as kSqpDiverged rather than
-    // stepping on an indefinite or rank-deficient KKT system. The shift parameters correspond to delta_w^0,
-    // kappa_w^-, kappa_bar_w^+, and kappa_w^+ in Algorithm IC of Waechter and Biegler (2006), where delta_w^0 scales
-    // with the mean curvature per variable.
+    // Each step starts unshifted unless the decayed prior shift still exceeds the initial shift threshold, where
+    // warm-starting from it avoids a wasted factorization. Exhausting max_shift_rounds halts the problem as
+    // kSqpDiverged rather than stepping on an indefinite or rank-deficient KKT system. The shift parameters correspond
+    // to delta_w^0, kappa_w^-, kappa_bar_w^+, and kappa_w^+ in Algorithm IC of Waechter and Biegler (2006), where
+    // delta_w^0 scales with the mean curvature per variable.
     inline constexpr double kShiftStart = 1e-4, kShiftDecay = 1.0 / 3.0;
     inline constexpr double kShiftFirstGrowth = 100.0, kShiftGrowth = 8.0;
 

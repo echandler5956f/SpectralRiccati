@@ -10,20 +10,21 @@ namespace sre
     // of 2N sequential triangular substitutions. Deferring physical row swaps leaves row k of A^{-1} in pivot row p_k
     // with column k' at p_{k'} until writeback. Warp teams hold one row per lane in registers, while block teams
     // factor column strips across warps.
-    template <int N, class Real, int W>
+    template <int N, int Stride = N, class Real, int W>
     SRE_HD void teamInverse(const Team<W> &team, Real *a)
     {
         if constexpr (Team<W>::Cluster)
         {
-            if (team.rank() == 0) blockInverse<N>(team.block(), a);
+            if (team.rank() == 0) teamInverse<N, Stride>(team.block(), a);
             team.sync();
         }
         else if constexpr (Team<W>::Block)
         {
-            blockInverse<N>(team, a);
+            blockInverse<N, Stride>(team, a, a);
         }
         else
         {
+            static_assert(Stride == N, "warp teams and threads invert contiguous matrices");
             int pivots[N];
 #ifdef __CUDA_ARCH__
             if constexpr (W > 1)

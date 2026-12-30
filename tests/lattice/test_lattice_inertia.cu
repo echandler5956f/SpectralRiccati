@@ -153,6 +153,13 @@ namespace sre
             expectViewInteriorCounts<6>({2.0, 4.0, 6.0, 8.0, 9.0, 26.0});
         }
 
+        TEST(LatticeInertia, BlockTeamsCountConjugatePoints)
+        {
+            std::vector<double> frequencies = {4.0, 9.0, 26.0};
+            while (frequencies.size() < 36) frequencies.push_back(0.04 * double(frequencies.size()));
+            expectViewInteriorCounts<36>(frequencies);
+        }
+
         template <int N>
         void expectOneStepAcrossTheFirstCrossing(unsigned seed, double horizon)
         {

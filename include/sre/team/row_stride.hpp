@@ -13,13 +13,15 @@ namespace sre
         return (Cols + Lanes - 1) / Lanes * Lanes;
     }
 
-    inline constexpr int kPacket = 4;
+    // Matrix rows pad to whole SIMD registers on Team<kVectorThread> and to 4-scalar packets for 16-byte cp.async
+    // copies on block teams. Column vectors and warp-team rows remain contiguous.
+    inline constexpr int kWidestWarpTeam = 32, kPacket = 4;
 
-    // Matrix rows on Team<kVectorThread> pad to whole SIMD registers so full-width vector stores never cross row
-    // boundaries, while column vectors remain contiguous.
     template <class Real, int Cols, int W>
     constexpr int rowStride()
     {
-        return W == kVectorThread && Cols > 1 ? wholeRegisters<Real, Cols>() : Cols;
+        if (Cols == 1) return 1;
+        if (W == kVectorThread) return wholeRegisters<Real, Cols>();
+        return W > kWidestWarpTeam ? (Cols + kPacket - 1) / kPacket * kPacket : Cols;
     }
 } // namespace sre

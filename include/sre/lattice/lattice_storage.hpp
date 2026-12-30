@@ -33,11 +33,12 @@ namespace sre
         int views;
         long upper_items;
 
-        ViewField<F, ForcingMapSize<N, Rho>> forcing_maps;
-        ViewField<F, TripleSize<N>> triples, triple_levels;
-        ViewField<F, TriangleSize<N>> value_hessians, filter_covariances, value_levels, filter_levels;
-        ViewField<F, N * N> resolvents, transitions, transition_levels;
-        ViewField<F, TriangleSize<N>> authorities;
+        // Storing forcing_maps and resolvents transposed lets per-residual sweeps read them row-contiguously.
+        StateViewField<N, F, ForcingMapSize<N, Rho>> forcing_maps;
+        StateViewField<N, F, TripleSize<N>> triples, triple_levels;
+        StateViewField<N, F, TriangleSize<N>> value_hessians, filter_covariances, value_levels, filter_levels;
+        StateViewField<N, F, N * N> resolvents, transitions, transition_levels;
+        StateViewField<N, F, TriangleSize<N>> authorities;
         long long *morse_indices;
         int *candidates;
 
@@ -59,7 +60,7 @@ namespace sre
         long upper_items;
 
         ItemField<KrylovReal, 2 * N * Rho> local_forcing;
-        ViewField<F, N> gradient_offsets, state_offsets, gradients, states, offset_levels, sweep_levels;
+        StateViewField<N, F, N> gradient_offsets, state_offsets, gradients, states, offset_levels, sweep_levels;
         ItemField<KrylovReal, 2 * N> nodal_rates;
 
         template <class Visit>
