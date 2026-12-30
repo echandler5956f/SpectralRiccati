@@ -73,7 +73,7 @@ namespace sre
         }
     } // namespace
 
-    TEST(LatticePreconditioner, ConstantDataFirstSweepIsExactWithDeepChains)
+    TEST(LatticePreconditioner, ConstantDataFirstSweepIsExactWithDeepViews)
     {
         const double residual = firstSweepResidual<4, 1, 12, ResolventStep>(32, 0.0, 2.0);
         std::printf("constant data, s = 32, s_j = 12: %.3e\n", residual);

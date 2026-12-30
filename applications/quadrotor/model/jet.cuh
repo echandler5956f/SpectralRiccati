@@ -38,7 +38,7 @@ namespace sre::quadrotor
     }
 
     template <int D>
-    SRE_HD Jet<D> chain(const Jet<D> &x, double f, double df)
+    SRE_HD Jet<D> compose(const Jet<D> &x, double f, double df)
     {
         Jet<D> out(f);
         for (int k = 0; k < D; ++k) out.d[k] = df * x.d[k];
@@ -62,7 +62,7 @@ namespace sre::quadrotor
     template <int D>
     SRE_HD Jet<D> operator-(const Jet<D> &x)
     {
-        return chain(x, -x.a, -1.0);
+        return compose(x, -x.a, -1.0);
     }
     template <int D>
     SRE_HD Jet<D> operator*(const Jet<D> &x, const Jet<D> &y)
@@ -82,7 +82,7 @@ namespace sre::quadrotor
     template <int D>
     SRE_HD Jet<D> operator+(const Jet<D> &x, double y)
     {
-        return chain(x, x.a + y, 1.0);
+        return compose(x, x.a + y, 1.0);
     }
     template <int D>
     SRE_HD Jet<D> operator+(double x, const Jet<D> &y)
@@ -92,17 +92,17 @@ namespace sre::quadrotor
     template <int D>
     SRE_HD Jet<D> operator-(const Jet<D> &x, double y)
     {
-        return chain(x, x.a - y, 1.0);
+        return compose(x, x.a - y, 1.0);
     }
     template <int D>
     SRE_HD Jet<D> operator-(double x, const Jet<D> &y)
     {
-        return chain(y, x - y.a, -1.0);
+        return compose(y, x - y.a, -1.0);
     }
     template <int D>
     SRE_HD Jet<D> operator*(const Jet<D> &x, double y)
     {
-        return chain(x, x.a * y, y);
+        return compose(x, x.a * y, y);
     }
     template <int D>
     SRE_HD Jet<D> operator*(double x, const Jet<D> &y)
@@ -118,23 +118,23 @@ namespace sre::quadrotor
     SRE_HD Jet<D> operator/(double x, const Jet<D> &y)
     {
         const double quotient = x / y.a;
-        return chain(y, quotient, -quotient / y.a);
+        return compose(y, quotient, -quotient / y.a);
     }
     template <int D>
     SRE_HD Jet<D> sqrt(const Jet<D> &x)
     {
         const double root = ::sqrt(x.a);
-        return chain(x, root, 0.5 / root);
+        return compose(x, root, 0.5 / root);
     }
     template <int D>
     SRE_HD Jet<D> sin(const Jet<D> &x)
     {
-        return chain(x, ::sin(x.a), ::cos(x.a));
+        return compose(x, ::sin(x.a), ::cos(x.a));
     }
     template <int D>
     SRE_HD Jet<D> cos(const Jet<D> &x)
     {
-        return chain(x, ::cos(x.a), -::sin(x.a));
+        return compose(x, ::cos(x.a), -::sin(x.a));
     }
     template <int D>
     SRE_HD Jet<D> atan2(const Jet<D> &y, const Jet<D> &x)
@@ -147,7 +147,7 @@ namespace sre::quadrotor
     template <int D>
     SRE_HD Jet<D> fabs(const Jet<D> &x)
     {
-        return chain(x, ::fabs(x.a), x.a < 0.0 ? -1.0 : 1.0);
+        return compose(x, ::fabs(x.a), x.a < 0.0 ? -1.0 : 1.0);
     }
     using ::atan2;
     using ::cos;

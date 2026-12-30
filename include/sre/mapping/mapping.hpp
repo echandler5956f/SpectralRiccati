@@ -27,7 +27,7 @@ namespace sre
         map.vote(condition);
         map.loop(condition, phase);
         map.branch(condition, phase);
-        map.chain(1, condition, phase);
+        map.repeat(1, condition, phase);
         map.join(map.fork(phase));
         map.transform(Product::Synthesis, in, out, 1);
         map.fuse(phase);

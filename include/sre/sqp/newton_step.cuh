@@ -83,7 +83,8 @@ namespace sre
         static constexpr int Terms = SqpArrays<N, M, K>::NodeTerms;
         // Block-fused solves use 16 warps for scalar node teams or 8 warps to leave registers for warp-wide view
         // chains. Block-wide view chains set TeamLanes to zero and run through grid-level phase launches.
-        static constexpr int TeamLanes = Team<LatticePhases<N, Rho, Depth, Step, LatticeReal, K>::ChainWidth>::Block ? 0
+        static constexpr int TeamLanes = Team<LatticePhases<N, Rho, Depth, Step, LatticeReal, K>::CondenseWidth>::Block
+                                             ? 0
                                          : W == 1 ? kBlockTeamLanes
                                                   : kBlockTeamLanes / 2;
 

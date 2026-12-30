@@ -50,8 +50,8 @@ namespace sre
         {
             if (!deviceHasClusters()) GTEST_SKIP() << "this GPU has no thread-block clusters";
             using Phases = LatticePhases<N, Rho, Depth, Step, float>;
-            constexpr int Clustered = kItemClusterBlocks * Phases::ChainWidth;
-            const int views = Stages + 1, past_clusters = teamSlots<Clustered, typename Phases::Chain>() / views + 1;
+            constexpr int Clustered = kItemClusterBlocks * Phases::CondenseWidth;
+            const int views = Stages + 1, past_clusters = teamSlots<Clustered, typename Phases::Condense>() / views + 1;
             EXPECT_EQ(condenseFirst<Step>(1), condenseFirst<Step>(past_clusters));
         }
 

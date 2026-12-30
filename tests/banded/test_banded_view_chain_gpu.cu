@@ -1,6 +1,6 @@
 #include "sre/banded/banded_view_chain.cuh"
-#include "sre/banded/chain_coefficient_table.hpp"
-#include "sre/banded/superblock_team.cuh"
+#include "sre/banded/banded_view_team.cuh"
+#include "sre/banded/legendre_operator_table.hpp"
 #include "sre/chain/chain_steps.cuh"
 #include "sre/runtime/device_buffer.hpp"
 #include "sre/team/team_launch.cuh"
@@ -28,7 +28,7 @@ namespace sre
             const LocalModes<const Real, N, Rho, W> local{{modes}};
             const HamiltonianView<N, Real, W> mean{{effective}};
             const TeamTile<Real, 2 * N, 2 * N * Rho, W> forcing_maps{maps};
-            Chain::condense(blockTeam<W>(scratch), ChainCoefficients<Real, Rho, Depth>{coefficients}, local, tau,
+            Chain::condense(blockTeam<W>(scratch), LegendreOperators<Real, Rho, Depth>{coefficients}, local, tau,
                             Chain::Geometry::Count, work, mean, forcing_maps);
         }
 
@@ -38,7 +38,7 @@ namespace sre
             constexpr int Padding = SuperblockPadding<W>;
             using Chain = BandedViewChain<Step, N, Rho, Depth, Padding>;
             const std::vector<double> modes = test::modeBlocks(v);
-            const std::vector<Real> coefficients = chainCoefficientTable<Real>({Rho, Depth}, Depth);
+            const std::vector<Real> coefficients = legendreOperatorTable<Real>({Rho, Depth}, Depth);
             TeamArena<W> measure{nullptr};
             typename Chain::template Work<Real, W> sizing(measure);
             DeviceBuffer<char> workspace(measure.used);

@@ -32,7 +32,7 @@ namespace sre
                     view_widths_,
                     stencils_.get_first(),
                     stencils_.get_weights(),
-                    condensation_.get_coefficients(),
+                    condensation_.get_operators(),
                     condensation_.get_bounds()};
         }
 

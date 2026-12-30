@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sre/banded/superblock_team.cuh"
+#include "sre/banded/banded_view_team.cuh"
 #include "sre/lattice/affine_sweep.cuh"
 #include "sre/lattice/lattice_solve_kernels.cuh"
 #include "sre/lattice/lattice_storage.hpp"
@@ -25,7 +25,7 @@ namespace sre
         const double *view_widths;
         const int *stencil_first;
         const double *stencil_weights;
-        const Real *chain_coefficients;
+        const Real *legendre_operators;
         const float *depth_bounds;
     };
 
@@ -41,9 +41,9 @@ namespace sre
         using Field = FieldReal<Real>;
         static constexpr int ViewWidth = TeamWidthFor<N, Real>;
         static constexpr int VectorWidth = TeamWidthFor<N, Field>;
-        static constexpr int AffineWidth = AffineChainWidth<N>;
-        static constexpr int ChainWidth = BandedViewTeamWidth<N, Rho>;
-        using Chain = CondenseViews<Real, Step, N, Rho, Depth, SuperblockPadding<ChainWidth>, KrylovReal>;
+        static constexpr int AffineWidth = AffineSweepWidth<N>;
+        static constexpr int CondenseWidth = BandedViewTeamWidth<N, Rho>;
+        using Condense = CondenseViews<Real, Step, N, Rho, Depth, SuperblockPadding<CondenseWidth>, KrylovReal>;
         using Certify = CertifyDepths<Real, N, Rho, Depth, KrylovReal>;
 
         LatticeTables<Real> tables;
@@ -72,11 +72,11 @@ namespace sre
             const ViewFields<Real, N, Rho, KrylovReal> fields{
                 tables.shape,         tables.view_widths,     horizons,  nodal_hamiltonians,
                 tables.stencil_first, tables.stencil_weights, a.triples, a.forcing_maps};
-            if constexpr (DepthCandidates<Rho, Depth>::Size > 1)
+            if constexpr (FixedCandidateDepths<Rho, Depth>::Size > 1)
                 map.template spreadItems<kWarpLanes>(tables.shape.views,
                                                      Certify{fields, {tables.depth_bounds}, a.candidates});
-            map.template spreadItems<ChainWidth>(tables.shape.views,
-                                                 Chain{fields, tables.chain_coefficients, a.candidates});
+            map.template spreadItems<CondenseWidth>(tables.shape.views,
+                                                    Condense{fields, tables.legendre_operators, a.candidates});
             aggregate<ViewWidth>(map, tables.levels, triples(a.value_hessians, a.value_levels));
             typename Map::Fork kalman{};
             if (filter)

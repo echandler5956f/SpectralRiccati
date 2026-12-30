@@ -1,6 +1,6 @@
-#include "sre/banded/chain_coefficient_table.hpp"
 #include "sre/banded/depth_bound_table.hpp"
 #include "sre/banded/depth_certificate.cuh"
+#include "sre/banded/legendre_operator_table.hpp"
 #include "sre/runtime/device_buffer.hpp"
 
 #include "banded_view_oracle.hpp"
@@ -16,7 +16,7 @@ namespace sre
         constexpr double kResolved = 1e-14;
         constexpr double kRoundingSlack = 1e-3;
 
-        double weightOf(int k) { return 0.5 / std::sqrt(4.0 * k * k - 1.0); }
+        double zeta(int k) { return 0.5 / std::sqrt(4.0 * k * k - 1.0); }
 
         double denseBound(const std::vector<double> &h, int S)
         {
@@ -47,7 +47,7 @@ namespace sre
             auto kappa = [](int size)
             {
                 Dense x = Dense::Zero(size, size);
-                for (int m = 1; m < size; ++m) x(m, m - 1) = x(m - 1, m) = weightOf(m);
+                for (int m = 1; m < size; ++m) x(m, m - 1) = x(m - 1, m) = zeta(m);
                 return Dense(x.bottomRightCorner(size - 1, size - 1));
             };
             const Dense bs = beta(ps, S, false), bsh = beta(ps, S, true), bbig = beta(pbig, Nb + 1, false);
@@ -55,7 +55,7 @@ namespace sre
             Dense ninf = (bbig.bottomRightCorner(Nb, Nb) * kappa(Nb + 1)).topLeftCorner(head, head);
             double row_beta = 0;
             for (int k = 0; k < rho; ++k) row_beta += h[k] * (2 * k + 1) * std::sqrt(2.0 * k + 1);
-            const double theta = 2 * weightOf(Nb - rho) * row_beta, tail = row_beta * 2 * weightOf(Nb - rho);
+            const double theta = 2 * zeta(Nb - rho) * row_beta, tail = row_beta * 2 * zeta(Nb - rho);
             for (int m = Nb - rho - 1; m <= head; ++m)
                 for (int l = Nb - rho - 1; l <= head; ++l) ninf(m - 1, l - 1) += tail * tail / (1 - theta);
             const Dense gsh = (Dense::Identity(L, L) - nsh).inverse(), gs = (Dense::Identity(L, L) - ns).inverse();
@@ -69,9 +69,9 @@ namespace sre
             Eigen::VectorXd q = Eigen::VectorXd::Zero(L), r = Eigen::VectorXd::Zero(L);
             for (int m = 1; m <= rho; ++m)
             {
-                q(m - 1) = (m == 1 ? weightOf(1) : 0.0) + (m >= 2 ? h[m - 1] * weightOf(m) : 0.0) +
-                           (m + 1 < rho ? h[m + 1] * weightOf(m + 1) : 0.0);
-                r(m - 1) = weightOf(1) * bs(m, 1) + (m < rho ? h[m] + 1.0 : 0.0);
+                q(m - 1) = (m == 1 ? zeta(1) : 0.0) + (m >= 2 ? h[m - 1] * zeta(m) : 0.0) +
+                           (m + 1 < rho ? h[m + 1] * zeta(m + 1) : 0.0);
+                r(m - 1) = zeta(1) * bs(m, 1) + (m < rho ? h[m] + 1.0 : 0.0);
             }
             return q.dot(delta * r);
         }
@@ -86,7 +86,7 @@ namespace sre
             const MajorantWork<Rho, Depth> majorants{reinterpret_cast<float *>(arena_bytes)};
             const int pivots = teamFactorMajorant(team, tables, bounds, majorants.work);
             const float row_beta = majorantRowBound(tables, bounds);
-            team.forRange(0, DepthCandidates<Rho, Depth>::Bounded,
+            team.forRange(0, FixedCandidateDepths<Rho, Depth>::Bounded,
                           [&](int c) { eps[c] = candidateBound(tables, majorants, c, row_beta, pivots); });
         }
 

@@ -36,7 +36,7 @@ namespace sre::test
     }
 
     template <int N>
-    InertiaProblem<N> integratorChain(double horizon, double shift)
+    InertiaProblem<N> serialIntegrators(double horizon, double shift)
     {
         return {[shift](double)
                 {
@@ -56,7 +56,7 @@ namespace sre::test
         for (double horizon : {2.0, 6.0})
             for (double shift : {0.0, 2.5, 6.0})
                 out.push_back(shiftedLtv<N>(unsigned(10 * horizon + shift), horizon, shift));
-        for (double shift : {0.5, 3.0, 30.0}) out.push_back(integratorChain<N>(4.0, shift));
+        for (double shift : {0.5, 3.0, 30.0}) out.push_back(serialIntegrators<N>(4.0, shift));
         return out;
     }
 

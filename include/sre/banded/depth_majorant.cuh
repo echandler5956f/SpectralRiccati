@@ -30,9 +30,9 @@ namespace sre
         using Work = MajorantWork<Rho, Depth>;
         constexpr int Block = Work::Block, Width = Work::Width, BackSteps = kMajorantTail - 2, KeptModes = 2 * Rho - 1;
         static_assert(KeptModes <= BackSteps, "the head's back substitution reaches every z eps reads");
-        const MajorantShape shape(DepthCandidates<Rho, Depth>::depth(candidate), Rho);
+        const MajorantShape shape(FixedCandidateDepths<Rho, Depth>::depth(candidate), Rho);
         const int edge = shape.edge - 1, last = shape.last_mode - 1, corner = shape.corner - 1;
-        const float theta = __fmul_ru(2.0f * tables.weight(shape.head + 1 - Rho), row_beta);
+        const float theta = __fmul_ru(2.0f * tables.zeta(shape.head + 1 - Rho), row_beta);
         if (!(theta < 1.0f) || pivots < corner) return INFINITY;
         const float fold = __fdiv_ru(__fmul_ru(theta, theta), __fadd_rd(1.0f, -theta));
         const BandedLu<Rho> lu = majorants.lu();
@@ -135,12 +135,11 @@ namespace sre
                           float output_weight = 0.0f, input_weight = 0.0f;
                           if (m <= Rho)
                           {
-                              output_weight = m == 1 ? tables.weight(1) : 0.0f;
-                              if (m >= 2)
-                                  output_weight = __fmaf_ru(norm_bounds[m - 1], tables.weight(m), output_weight);
+                              output_weight = m == 1 ? tables.zeta(1) : 0.0f;
+                              if (m >= 2) output_weight = __fmaf_ru(norm_bounds[m - 1], tables.zeta(m), output_weight);
                               if (m + 1 < Rho)
-                                  output_weight = __fmaf_ru(norm_bounds[m + 1], tables.weight(m + 1), output_weight);
-                              input_weight = __fmaf_ru(tables.weight(1), weighted(tables.low(m)),
+                                  output_weight = __fmaf_ru(norm_bounds[m + 1], tables.zeta(m + 1), output_weight);
+                              input_weight = __fmaf_ru(tables.zeta(1), weighted(tables.low(m)),
                                                        m < Rho ? __fadd_ru(norm_bounds[m], 1.0f) : 0.0f);
                               output_weights[i] = output_weight;
                               input_weights[i] = input_weight;
@@ -166,7 +165,7 @@ namespace sre
     SRE_DEVICE int teamCertifiedCandidate(const Team<W> &team, DepthBoundTables<Rho, Depth> tables,
                                           const float (&norm_bounds)[Rho], float eps, float *work)
     {
-        constexpr int Bounded = DepthCandidates<Rho, Depth>::Bounded;
+        constexpr int Bounded = FixedCandidateDepths<Rho, Depth>::Bounded;
         const int pivots = teamFactorMajorant(team, tables, norm_bounds, work);
         const float row_beta = majorantRowBound(tables, norm_bounds);
         const MajorantWork<Rho, Depth> majorants{work};

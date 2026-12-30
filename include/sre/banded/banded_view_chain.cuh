@@ -26,7 +26,7 @@ namespace sre
         static constexpr int P = Geometry::Padded, Size = Geometry::Size, L = Geometry::Last * N, Pair = 2 * N;
         static constexpr int MeanColumns = Pair * Rho, MaxColumns = std::max(Size, MeanColumns);
         template <class Real>
-        using Coefficients = ChainCoefficients<Real, Rho, Depth>;
+        using Coefficients = LegendreOperators<Real, Rho, Depth>;
 
         template <class Real, int W>
         struct Work
@@ -77,7 +77,7 @@ namespace sre
                                               LocalModes<const Real, N, Rho, W> modes, int superblock, Real tau,
                                               bool has_cross, Work<Real, W> &work)
         {
-            const Real weight = tau * coefficients.weight(Geometry::mode(superblock, 0));
+            const Real weight = tau * coefficients.integrationWeight(Geometry::mode(superblock, 0));
             const CrossTile<Real, W, First> cross{work.cross.array.data()};
             // A single-mode top superblock has no internal integration, leaving only the downward cross row and return
             // path (tau_j zeta)^2 H_tilde_0.

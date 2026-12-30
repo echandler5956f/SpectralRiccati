@@ -125,7 +125,7 @@ namespace sre
             conditional(c, cudaGraphCondTypeIf, body);
         }
         template <class Body>
-        void chain(int count, const Condition &c, Body &&body)
+        void repeat(int count, const Condition &c, Body &&body)
         {
             for (int j = 0; j < count; ++j) branch(c, [&] { body(j); });
         }
