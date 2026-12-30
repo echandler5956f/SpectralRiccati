@@ -12,7 +12,7 @@ from scipy.linalg import block_diag
 
 
 def zeta(k):
-    """The coupling weight zeta_k = 1 / (2 sqrt(4k^2 - 1)) links adjacent Legendre degrees in (8)."""
+    """The coupling weight ζ_k = 1 / (2 sqrt(4k^2 - 1)) links adjacent Legendre degrees in (8)."""
     k = np.asarray(k, dtype=float)
     return 1 / (2 * np.sqrt(4 * k**2 - 1))
 

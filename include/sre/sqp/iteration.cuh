@@ -63,8 +63,8 @@ namespace sre
         }
     };
 
-    // SqpMetrics combines the integrated dynamics defect and Pontryagin stationarity norm in (55) to update status and
-    // history.
+    // SqpMetrics combines the integrated dynamics defect and quadrature stationarity norm (Algorithm 3, line 1) to
+    // update status and history.
     template <int N, int M, class K>
     struct SqpMetrics
     {

@@ -15,6 +15,9 @@
 
 namespace sre
 {
+    // LaunchReplay takes the LaunchRecord dry-run from the device, compiles every kernel it names through
+    // ProblemKernels, and plays those launches and conditional loops back through GridLaunches to capture the CUDA
+    // Graph.
     class LaunchReplay
     {
     public:

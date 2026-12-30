@@ -11,6 +11,8 @@ std::vector<Instance> &sre::astrodynamics::instances()
     return all;
 }
 
+// Each build of solve_orbit_instance.cu registers one compiled (rho, s_j, bits) solver in instances(), and main picks
+// the one matching the command-line flags for the Section VIII-A orbital transfer.
 int main(int argc, char **argv)
 {
     if (argc < 2)

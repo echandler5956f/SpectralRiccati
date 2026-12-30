@@ -144,7 +144,7 @@ namespace sre
         }
     };
 
-    // Modal rate defects integrated through X in (8) measure the state-trajectory defect in (55) directly in Legendre
+    // Integrating modal rate defects through X in (8) measures the L^2 state-trajectory defect directly in Legendre
     // coordinates.
     template <int N>
     struct DefectModes

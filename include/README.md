@@ -118,6 +118,41 @@ rational-chart inversion factors `N × N` double-precision blocks while superblo
 backend imposes no state-dimension limit. Single-precision lattice and Krylov fields (`LatticeReal = float`,
 `K = float`) suit real-time receding-horizon control at high state counts.
 
+## Reading the Code Alongside the Paper
+
+To read the mathematics in code before navigating CUDA teams and graph capture, start with the one-page NumPy
+implementations of Sections II through V in [`collocation.py`](../paper/figures/collocation.py) and
+[`scalar_regulator.py`](../paper/figures/scalar_regulator.py). From there, follow the paper's three algorithms through
+Algorithm 1 in [`spectral_riccati.cuh`](sre/riccati/spectral_riccati.cuh) and
+[`spectral_riccati_solve.cuh`](sre/riccati/spectral_riccati_solve.cuh), Algorithm 2 and the rational gain chart (49)
+in [`banded_spectral_riccati.cuh`](sre/banded/banded_spectral_riccati.cuh),
+[`lattice_phases.cuh`](sre/lattice/lattice_phases.cuh), and [`chart_phases.cuh`](sre/gains/chart_phases.cuh), and
+Algorithm 3 in [`newton_step.cuh`](sre/sqp/newton_step.cuh) and [`newton_sqp.cuh`](sre/sqp/newton_sqp.cuh).
+
+Five implementation choices go beyond what appears in the paper's text. First, instead of storing the unsymmetric
+Hamiltonian `H` of (17) and return-path matrix `G_k` of (25) directly (calligraphic `H` and `G_k` in the paper,
+distinct from the nodal constraint blocks `G^x, G^u` of (5)), the Riccati headers work with the symmetric matrices
+`-H J` and `J G_k`. Inside [`RiccatiKalmanStep`](sre/riccati/spectral_riccati.cuh), we factor `Q_hat^{-1}` out of the
+Kalman update (22g)–(22i) so we can handle singular or indefinite `Q_hat` from unpenalized states or exact Hessians, and
+in [`BandedSpectralRiccati`](sre/banded/banded_spectral_riccati.cuh) we group oscillatory modes into superblocks of
+width `max(1, rho - 1)` so banded time variation (42)–(45) stays block-tridiagonal.
+
+Second, while Algorithm 2 in the paper sweeps every view from a given depth `s_j`,
+[`depth_certificate.cuh`](sre/banded/depth_certificate.cuh) and [`depth_bound.hpp`](sre/banded/depth_bound.hpp) can
+certify a shallower truncation depth on gentle views using an upward-rounded FP32 M-matrix backward-error bound after
+diagonal symplectic balancing. Third, to globalize Newton–Krylov SQP on nonconvex problems with indefinite Lagrangian
+Hessians, [`morse_index.cuh`](sre/lattice/morse_index.cuh) counts each view's Haynsworth inertia contribution to the
+reduced-Hessian Morse index, [`shift.cuh`](sre/sqp/shift.cuh) regularizes `Q` and `R` until that index reaches zero,
+and [`filter.cuh`](sre/sqp/filter.cuh) accepts trial steps through a Wächter–Biegler filter line search with
+feasibility restoration.
+
+Fourth, on throughput GPUs with throttled FP64 units, [`double_float.hpp`](sre/linalg/double_float.hpp) supplies
+~48-bit float-pair arithmetic for line search, optional lattice sweeps, and the 1D fast multipole Hale–Townsend
+transform in [`src/legendre/fast/`](../src/legendre/fast) used above 2,048 stages. Fifth, every solver phase is written
+against [`IsMapping`](sre/mapping/mapping.hpp) so the same code runs as device-wide grid launches, persistent
+per-problem block or cluster kernels, AVX2 worker-thread loops, or a single-thread NVRTC dry run in
+[`LaunchRecorder`](sre/recording/launch_recorder.cuh) that records the CUDA Graph at runtime.
+
 ## From the Paper to the Code
 
 Headers under [`include/sre/`](sre) follow the progression of the paper from Legendre quadrature to
@@ -133,13 +168,23 @@ Newton–Krylov SQP.
 | Local view projections (46) | [`include/sre/lattice/view_stencil.cuh`](sre/lattice/view_stencil.cuh), [`include/sre/lattice/view_fields.cuh`](sre/lattice/view_fields.cuh) |
 | Opposing Riccati and Kalman recursions in time (48) | [`include/sre/lattice/scan_policies.cuh`](sre/lattice/scan_policies.cuh), [`include/sre/scan/`](sre/scan) |
 | Per-residual affine scans (Algorithm 2, lines 8–12) | [`include/sre/lattice/affine_sweep.cuh`](sre/lattice/affine_sweep.cuh) |
-| Algorithm 2, the Spectral Riccati lattice | [`include/sre/lattice/lattice_phases.cuh`](sre/lattice/lattice_phases.cuh) |
-| Dual Hamiltonian charts and rational HJB gains (35), (49) | [`include/sre/gains/chart_phases.cuh`](sre/gains/chart_phases.cuh), [`include/sre/gains/gain_table.hpp`](sre/gains/gain_table.hpp) |
+| Algorithm 2, the Spectral Riccati lattice | [`include/sre/lattice/lattice_phases.cuh`](sre/lattice/lattice_phases.cuh), [`include/sre/lattice/spectral_riccati_lattice.cuh`](sre/lattice/spectral_riccati_lattice.cuh) |
+| Dual Hamiltonian charts and rational HJB gains (35), (49) | [`include/sre/gains/chart_phases.cuh`](sre/gains/chart_phases.cuh), [`include/sre/gains/rational_chart.cuh`](sre/gains/rational_chart.cuh), [`include/sre/gains/chart_queries.cuh`](sre/gains/chart_queries.cuh), [`include/sre/gains/gain_table.hpp`](sre/gains/gain_table.hpp) |
 | Spectral feedback policy (38) | [`applications/quadrotor/controller/feedback_policy.hpp`](../applications/quadrotor/controller/feedback_policy.hpp), [`python/spectral_riccati/policy.py`](../python/spectral_riccati/policy.py) |
 | Global collocation operator (51) | [`include/sre/collocation/collocation_operator.cuh`](sre/collocation/collocation_operator.cuh) |
 | Right-preconditioned FGMRES from the initial sweep (52) | [`include/sre/krylov/fgmres.cuh`](sre/krylov/fgmres.cuh) |
-| Algorithm 3, Spectral Newton–Krylov SQP | [`include/sre/sqp/newton_sqp.cuh`](sre/sqp/newton_sqp.cuh) |
+| Algorithm 3, Spectral Newton–Krylov SQP | [`include/sre/sqp/newton_step.cuh`](sre/sqp/newton_step.cuh), [`include/sre/sqp/newton_sqp.cuh`](sre/sqp/newton_sqp.cuh) |
 | Sections II–V in standalone NumPy (Figs. 1 and 2) | [`paper/figures/collocation.py`](../paper/figures/collocation.py), [`paper/figures/scalar_regulator.py`](../paper/figures/scalar_regulator.py) |
+
+The production extensions summarized above live in the headers below.
+
+| Production solver layer | Code |
+|---|---|
+| Certified adaptive view truncation and symplectic balancing | [`include/sre/banded/depth_certificate.cuh`](sre/banded/depth_certificate.cuh), [`include/sre/banded/depth_bound.hpp`](sre/banded/depth_bound.hpp), [`include/sre/banded/symplectic_balance.cuh`](sre/banded/symplectic_balance.cuh) |
+| Reduced-Hessian Morse index and primal-dual inertia shifts | [`include/sre/lattice/morse_index.cuh`](sre/lattice/morse_index.cuh), [`include/sre/sqp/shift.cuh`](sre/sqp/shift.cuh) |
+| Wächter–Biegler filter line search and feasibility restoration | [`include/sre/sqp/filter.cuh`](sre/sqp/filter.cuh), [`include/sre/sqp/line_search.cuh`](sre/sqp/line_search.cuh), [`include/sre/sqp/merit.cuh`](sre/sqp/merit.cuh) |
+| Extended ~48-bit float-pair arithmetic and 1D-FMM transforms | [`include/sre/linalg/double_float.hpp`](sre/linalg/double_float.hpp), [`src/legendre/fast/`](../src/legendre/fast) |
+| Mapped GPU/CPU execution and NVRTC graph recording | [`include/sre/mapping/`](sre/mapping), [`include/sre/cpu/mapping/`](sre/cpu/mapping), [`include/sre/recording/`](sre/recording) |
 
 ## Repository Layout
 

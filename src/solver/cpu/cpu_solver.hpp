@@ -12,6 +12,8 @@
 
 namespace sre
 {
+    // CpuSolver opens the shared library compiled for a problem on the CPU, pairs it with HostLegendre quadrature
+    // tables, and drives it through the plain C table CpuSolverInterface.
     class CpuSolver final : public Solver
     {
     public:

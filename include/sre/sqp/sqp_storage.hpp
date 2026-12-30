@@ -16,6 +16,7 @@ namespace sre
         static constexpr int NodeTerms = 3;
         int stages;
 
+        // We store nodal rates and controls as the primary iterate and integrate them into states and costates.
         ProblemField<double, N> initial_states;
         ItemField<double, N> rates;
         ItemField<double, M> controls;
@@ -24,6 +25,7 @@ namespace sre
         ItemField<double, N> costates, costate_rates;
         ProblemField<double, N> terminal_costates;
 
+        // LinearizeNodes and EliminateControls fill these LQ blocks from (2) and reduced Hamiltonians from (17).
         ItemField<K, PackedHamiltonianSize<N>> hamiltonians;
         ItemField<double, Pair> forcing;
         ItemField<double, N> defects;
@@ -41,10 +43,12 @@ namespace sre
         ProblemField<double, N> terminal_gradients;
         ProblemField<double, Pair> anchors;
 
+        // Collocation, FGMRES, and step recovery write the right-hand side (51), modal step, and control steps here.
         ItemField<K, Pair> rhs, solution, pair_states, pair_rates;
         ItemField<double, M> control_steps;
         ProblemField<double, N> terminal_steps, terminal_targets;
 
+        // Transform scratch and warp-tree reduction buffers accumulate KKT defect and stationarity norms and merit.
         ItemField<double, N> modes, state_modes;
         ItemField<double, NodeTerms> node_terms;
         double *partials, *side_partials;

@@ -7,10 +7,12 @@ AVERAGING_NODES = (1 + np.array([-1, 1]) / np.sqrt(3)) / 2
 
 
 class FeedbackPolicy:
-    """Evaluate u(c) + K(c) (x - x(c)) at normalized time c = (t - start) / horizon.
+    """Evaluate u(c) + K(c) (x - x(c)) in physical time t on [start, start + horizon], where c = (t - start) / horizon.
 
-    Dividing the interpolated dual-chart coordinates G^poly(c) X^poly(c)^{-1} in (49) cancels the complex
-    conjugate-point poles of Proposition 1 and recovers continuous-time HJB gains superexponentially fast.
+    At each Gauss node, the lattice forms the dual-chart coordinates X_i = (I + Sigma_i P_i)^{-1} and Y_i = P_i X_i of
+    (35) and stores X_i alongside the control-projected numerator -R_i^{-1} (B_i^T Y_i + S_i^T X_i), as described below
+    (49) with the cross-term shift of Section II-A undone. Right-dividing the interpolated numerator by X^poly(c)
+    places denominator poles on the complex conjugate points of Proposition 1 so K^SRE(c) converges superexponentially.
     """
 
     def __init__(self, interpolation, start, horizon, initial_state, states, controls, chart):
