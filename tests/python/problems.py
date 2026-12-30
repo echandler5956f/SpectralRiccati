@@ -15,8 +15,7 @@ def orbit_transfer():
                 vt / r]
 
     return sre.Problem(4, 1, dynamics, lambda x, u: 0.2 / ORBIT_HORIZON * np.sin(u[0] / 2)**2,
-                       lambda x: 0.5 * ((x[0] / 6 - 1)**2 + x[1]**2 + (np.sqrt(6) * x[2] - 1)**2),
-                       control_curvature_floor=0.01 / ORBIT_HORIZON)
+                       lambda x: 0.5 * ((x[0] / 6 - 1)**2 + x[1]**2 + (np.sqrt(6) * x[2] - 1)**2))
 
 
 def pendulums(count):

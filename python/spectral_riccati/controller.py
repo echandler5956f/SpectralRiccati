@@ -4,7 +4,7 @@ import numpy as np
 
 from .policy import FeedbackPolicy
 from .solution import Solution
-from .solve import default_settings, start, warm_start, write_parameters
+from .solve import DEFAULTS, start, warm_start, write_parameters
 from .solver import Solver
 
 REAL_TIME = {"min_iterations": 1, "max_iterations": 1, "evaluate_last_iterate": False, "line_search": False,
@@ -22,7 +22,7 @@ class Controller:
     def __init__(self, problem, horizon, stages, guess=None, options=None, device="gpu", threads=1, **settings):
         self.problem, self.horizon, self.guess = problem, float(horizon), guess
         options = {"lattice_real": "float", **(options or {})}
-        self.first = Solver(problem, stages, 1, options, device, threads, **default_settings(stages))
+        self.first = Solver(problem, stages, 1, options, device, threads, **DEFAULTS)
         self.solver = Solver(problem, stages, 1, options, device, threads, **{**REAL_TIME, **settings})
         self.reset()
 

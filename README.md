@@ -60,13 +60,14 @@ def dynamics(x, u):
 transfer = sre.Problem(
     states=4, controls=1, dynamics=dynamics,
     running_cost=lambda x, u: 0.1 / T * (1 - np.cos(u[0])),
-    terminal_cost=lambda x: ((x[0] / 6 - 1)**2 + x[1]**2 + (np.sqrt(6) * x[2] - 1)**2) / 2,
-    control_curvature_floor=0.01 / T)
+    terminal_cost=lambda x: ((x[0] / 6 - 1)**2 + x[1]**2 + (np.sqrt(6) * x[2] - 1)**2) / 2)
 
 start = [1, 0, 1, 0]
 coast = sre.rollout(transfer, start, T)
 for stages in (2**12, 2**14, 2**20):
-    solution = sre.solve(transfer, start, T, stages, guess=coast)
+    # Fine grids converge in 0-1 GMRES steps, avoiding the memory cost of a 50-vector basis.
+    restart = 50 if stages <= 2**16 else 4
+    solution = sre.solve(transfer, start, T, stages, guess=coast, krylov_cycle_length=restart)
     ms, J = 1e3 * solution.solve_seconds, solution.objective
     print(f"{stages:>9,} stages {ms:6.0f} ms   J = {J:.9e}   Krylov {solution.krylov_steps}")
 ```

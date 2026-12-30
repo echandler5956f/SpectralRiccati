@@ -19,8 +19,7 @@ class Problem:
     terminal time T, allowing reference trajectories, continuation weights, and explicit time to enter uniformly.
 
     By default, the LQ subproblem (2) uses the exact Lagrangian Hessian for Q, S, and R. Setting curvature to "cost"
-    omits second derivatives of the dynamics in a Gauss-Newton approximation, while control_curvature_floor bounds the
-    diagonal of R from below.
+    omits second derivatives of the dynamics in a Gauss-Newton approximation.
     """
 
     states: int
@@ -30,7 +29,6 @@ class Problem:
     terminal_cost: Callable
     parameters: int = 0
     curvature: str = "lagrangian"
-    control_curvature_floor: float = 0.0
 
     def __post_init__(self):
         if self.curvature not in ("lagrangian", "cost"):

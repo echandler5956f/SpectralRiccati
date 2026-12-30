@@ -38,7 +38,7 @@ namespace sre
             return settings;
         }
 
-        constexpr double kControlShift = 2.0;
+        constexpr double kControlShift = 2.5;
         constexpr int kNoneDiverging = -1;
         constexpr int kPrintedProblems = 4;
 

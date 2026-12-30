@@ -3,6 +3,8 @@
 #include "sre/problem/stage_model.hpp"
 #include "sre/team/team.cuh"
 
+#include <cmath>
+
 namespace sre::test
 {
     template <class P>
@@ -22,7 +24,7 @@ namespace sre::test
             if (b != d.concave) return;
             team.sync();
             team.template forEach<P::Control * P::Control>([&](int e)
-                                                           { m.control_hessian[e] = -m.control_hessian[e]; });
+                                                           { m.control_hessian[e] = -fabs(m.control_hessian[e]); });
         }
     };
 } // namespace sre::test

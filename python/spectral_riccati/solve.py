@@ -7,13 +7,7 @@ import numpy as np
 from .solution import Solution
 from .solver import Solver
 
-SHORT_CYCLE_STAGES = 1 << 16
-
-
-def default_settings(stages):
-    # Beyond 2^16 stages the lattice converges in at most two Krylov steps per QP, so a four-vector cycle suffices.
-    return {"krylov_tolerance": 1e-7, "krylov_max_iterations": 3000,
-            "krylov_cycle_length": 50 if stages <= SHORT_CYCLE_STAGES else 4, "gains": True}
+DEFAULTS = {"krylov_tolerance": 1e-7, "krylov_max_iterations": 3000, "gains": True}
 
 
 def solve(problem, initial_state, horizon, stages, guess=None, parameters=None, options=None, device="gpu", threads=1,
@@ -24,10 +18,15 @@ def solve(problem, initial_state, horizon, stages, guess=None, parameters=None, 
     at any stage count, which resamples both primal trajectories and costates. Time-varying parameters are passed as a
     callable returning p(t) with one column per query time. Batched solves also accept per-member sequences for horizon,
     guess, and parameters. Pass device="cpu" and threads to execute on CPU worker threads instead of the GPU.
+
+    The optional options dictionary passes compile-time lattice parameters to Solver (view_modes, view_depth,
+    lattice_real, krylov_real, and fused_batches). Extra keyword arguments set runtime SqpSettings fields such as
+    defect_tolerance and stationarity_tolerance (1e-6 by default), krylov_tolerance (1e-7), krylov_cycle_length
+    (50), max_iterations (60), line_search (True), and gains (True).
     """
     initial_states = np.atleast_2d(np.asarray(initial_state, float))
     solver = Solver(problem, stages, len(initial_states), options, device, threads,
-                    **{**default_settings(stages), **settings})
+                    **{**DEFAULTS, **settings})
     start(solver, initial_states, horizon, guess, parameters)
     began = time.perf_counter()
     solver.run()
