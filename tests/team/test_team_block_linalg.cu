@@ -134,6 +134,17 @@ namespace sre
         expectProduct<17, 5, 3, true, true, double, 1>(generator);
     }
 
+    // Multi-pass block products on narrow teams verify 4-scalar packet alignment at every slab boundary.
+    TEST(TeamBlockLinalg, ProductsInSeveralPassesMatchEigen)
+    {
+        std::mt19937 generator(6);
+        expectProduct<144, 144, 144, false, false, float, 0, 128>(generator);
+        expectProduct<144, 144, 144, true, true, float, 0, 128>(generator);
+        expectProduct<144, 144, 144, false, false, double, 0, 128>(generator);
+        expectProduct<160, 160, 160, false, false, float, 0, 256>(generator);
+        expectProduct<160, 160, 160, true, false, float, 0, 256>(generator);
+    }
+
     TEST(TeamBlockLinalg, ClusterProductsMatchEigen)
     {
         if (!deviceHasClusters()) GTEST_SKIP() << "this GPU has no thread-block clusters";

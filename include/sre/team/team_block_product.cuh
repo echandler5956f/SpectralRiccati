@@ -1,257 +1,134 @@
 #pragma once
 
 #include "sre/linalg/double_float.hpp"
-#include "sre/team/team.cuh"
+#include "sre/team/block_product_plan.hpp"
+#include "sre/team/block_staging.cuh"
 
-#include <cstdint>
 #include <type_traits>
 
 namespace sre
 {
-    // Preserving each operand's native contiguous axis in shared memory lets 16-byte cp.async copies stream K in
-    // 2- or 3-stage ring buffers without an on-chip transpose. Padding each staged row by one 4-scalar quad staggers
-    // shared-memory banks across neighboring rows.
-    enum class Staging
-    {
-        KMajor,
-        KContiguous
-    };
-
-    template <int R, int K, int C, bool TransposeA, bool TransposeB, class Real, int W>
-    struct BlockProduct
-    {
-        static constexpr Staging StagingA = TransposeA ? Staging::KMajor : Staging::KContiguous;
-        static constexpr Staging StagingB = TransposeB ? Staging::KContiguous : Staging::KMajor;
-        static constexpr int T = ((R + 3) / 4) * ((C + 3) / 4) <= W ? 4 : 8;
-        static constexpr int TilesM = (R + T - 1) / T, TilesN = (C + T - 1) / T;
-        static constexpr int Side = []
-        {
-            int s = 1;
-            while ((s + 1) * (s + 1) <= W) ++s;
-            return s;
-        }();
-        static constexpr int GN = TilesM * TilesN <= W ? TilesN : (TilesN < Side ? TilesN : Side);
-        static constexpr int GM = TilesM < W / GN ? TilesM : W / GN, Threads = GM * GN;
-        static constexpr int PM = GM * T, PN = GN * T, PassesM = (R + PM - 1) / PM, PassesN = (C + PN - 1) / PN;
-
-        static constexpr int rowLength(Staging staging, int panel, int depth)
-        {
-            return (staging == Staging::KMajor ? panel : depth) + 4;
-        }
-        static constexpr int stageSize(Staging staging, int panel, int depth)
-        {
-            return (staging == Staging::KMajor ? depth : panel) * rowLength(staging, panel, depth);
-        }
-        static constexpr bool fits(int depth, int stages)
-        {
-            return stages * (stageSize(StagingA, PM, depth) + stageSize(StagingB, PN, depth)) * int(sizeof(Real)) <=
-                   int(kBlockTeamScratch);
-        }
-        static constexpr int chooseDepth()
-        {
-            constexpr int depths[] = {32, 24, 16, 8, 4};
-            int deepest = 4;
-            for (int d : depths)
-                if (fits(d, 2))
-                {
-                    deepest = d;
-                    break;
-                }
-            for (int d : depths)
-                if (d <= deepest && 3 * d >= 2 * deepest && K % d == 0) return d;
-            return deepest;
-        }
-        static constexpr int BK = chooseDepth(), Stages = fits(BK, 3) ? 3 : 2, Chunks = (K + BK - 1) / BK;
-        static constexpr int LdA = rowLength(StagingA, PM, BK), LdB = rowLength(StagingB, PN, BK);
-        static constexpr int SizeA = stageSize(StagingA, PM, BK), StageSize = SizeA + stageSize(StagingB, PN, BK);
-        static_assert(fits(BK, Stages), "the ring fits the scratch");
-    };
-
 #ifdef __CUDA_ARCH__
-    template <int Bytes>
-    __device__ void copyAsync(void *to, const void *from)
+    // Vectorized 4-scalar packet writes fill whole L2 cache sectors instead of issuing partial sector transactions.
+    template <class ColumnAxis, int Cols, int TN>
+    struct OutputRow
     {
-        const unsigned address = static_cast<unsigned>(__cvta_generic_to_shared(to));
-#if __CUDA_ARCH__ >= 800
-        if constexpr (Bytes == 16) asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" ::"r"(address), "l"(from));
-        else if constexpr (Bytes == 8)
-            asm volatile("cp.async.ca.shared.global [%0], [%1], 8;" ::"r"(address), "l"(from));
-        else asm volatile("cp.async.ca.shared.global [%0], [%1], 4;" ::"r"(address), "l"(from));
-#else
-        using Word = std::conditional_t<Bytes == 16, uint4, std::conditional_t<Bytes == 8, uint2, unsigned>>;
-        *reinterpret_cast<Word *>(to) = *reinterpret_cast<const Word *>(from);
-#endif
-    }
-    __device__ inline void commitCopies()
-    {
-#if __CUDA_ARCH__ >= 800
-        asm volatile("cp.async.commit_group;");
-#endif
-    }
-    template <int Pending>
-    __device__ void waitForCopies()
-    {
-#if __CUDA_ARCH__ >= 800
-        asm volatile("cp.async.wait_group %0;" ::"n"(Pending));
-#endif
-    }
+        int first, tile;
 
-    template <int Rows, int Length, int Stride, int Ld, class Real, int W>
-    __device__ void stagePanel(const Team<W> &team, const Real *from, int rows, int length, bool quads, Real *to)
-    {
-        constexpr int Quads = Length / 4, PieceEntries = int(16 / sizeof(Real)), Pieces = 4 / PieceEntries;
-        if (quads)
-            for (int e = team.lane; e < Rows * Quads; e += W)
-            {
-                const int r = e / Quads, j = 4 * (e % Quads);
-                if (r < rows && j + 4 <= length)
+        __device__ int column(int j) const { return first + ColumnAxis::position(j, tile); }
+
+        template <class Real>
+        __device__ void load(const Real *from, Real (&to)[TN]) const
+        {
+            forPackets(packetsAligned(from + first, kPacket),
+                       [&](auto count, int j) { loadPacket<count>(from + column(j), to + j); });
+        }
+        template <class Real>
+        __device__ void store(const Real (&from)[TN], Real *to) const
+        {
+            forPackets(packetsAligned(to + first, kPacket),
+                       [&](auto count, int j) { storePacket<count>(from + j, to + column(j)); });
+        }
+
+    private:
+        template <class F>
+        __device__ void forPackets(bool aligned, F &&f) const
+        {
+            constexpr int Packet = ColumnAxis::Packet;
 #pragma unroll
-                    for (int piece = 0; piece < Pieces; ++piece)
-                        copyAsync<16>(to + r * Ld + j + piece * PieceEntries,
-                                      from + r * Stride + j + piece * PieceEntries);
+            for (int j = 0; j < TN; j += Packet)
+                if (Packet > 1 && j + Packet <= TN && aligned && column(j) + Packet <= Cols)
+                    f(std::integral_constant<int, Packet>(), j);
                 else
 #pragma unroll
-                    for (int q = 0; q < 4; ++q)
-                        if (r < rows && j + q < length)
-                            copyAsync<sizeof(Real)>(to + r * Ld + j + q, from + r * Stride + j + q);
-                        else to[r * Ld + j + q] = Real(0);
-            }
-        else
-            for (int e = team.lane; e < Rows * Length; e += W)
-            {
-                const int r = e / Length, j = e % Length;
-                if (r < rows && j < length) copyAsync<sizeof(Real)>(to + r * Ld + j, from + r * Stride + j);
-                else to[r * Ld + j] = Real(0);
-            }
-    }
-
-    template <class Real>
-    __device__ void loadQuad(const Real *from, Real *to)
-    {
-        if constexpr (std::is_same_v<Real, float>)
-        {
-            const float4 v = *reinterpret_cast<const float4 *>(from);
-            to[0] = v.x, to[1] = v.y, to[2] = v.z, to[3] = v.w;
+                    for (int q = j; q < j + Packet && q < TN; ++q)
+                        if (column(q) < Cols) f(std::integral_constant<int, 1>(), q);
         }
-        else
-#pragma unroll
-            for (int q = 0; q < 4; ++q) to[q] = from[q];
-    }
+    };
 
-    template <Staging S, int G>
-    __device__ int tileIndex(int i, int index)
-    {
-        if constexpr (S == Staging::KMajor) return i / 4 * 4 * G + 4 * index + i % 4;
-        else return i * G + index;
-    }
-
-    template <Staging S, int T, int G, int Ld, class Real>
-    __device__ void operandQuads(const Real *stage, int index, int k, Real (&x)[4][T])
-    {
-        if constexpr (S == Staging::KMajor)
-#pragma unroll
-            for (int i = 0; i < T; i += 4)
-#pragma unroll
-                for (int q = 0; q < 4; ++q)
-                {
-                    Real v[4];
-                    loadQuad(stage + (k + q) * Ld + tileIndex<S, G>(i, index), v);
-#pragma unroll
-                    for (int p = 0; p < 4; ++p) x[q][i + p] = v[p];
-                }
-        else
-#pragma unroll
-            for (int i = 0; i < T; ++i)
-            {
-                Real v[4];
-                loadQuad(stage + tileIndex<S, G>(i, index) * Ld + k, v);
-#pragma unroll
-                for (int q = 0; q < 4; ++q) x[q][i] = v[q];
-            }
-    }
-
+    // Compiling one out-of-line body per matrix shape isolates the tile accumulators from the caller's live registers.
     template <int R, int K, int C, bool TransposeA, bool TransposeB, int StrideA, int StrideB, int StrideOut,
-              int Rows = R, int Cols = C, class Real, int W>
-    __device__ void blockProduct(const Team<W> &team, const Real *a, const Real *b, Real *out, Real alpha, Real beta)
+              int StrideBase = StrideOut, int Rows = R, int Cols = C, class Real, int W>
+    __device__ __noinline__ void blockProduct(Team<W> team, const Real *a, const Real *b, Real *out, Real alpha,
+                                              const Real *base, Real beta)
     {
-        using Shape = BlockProduct<R, K, C, TransposeA, TransposeB, Real, W>;
-        constexpr int T = Shape::T, GN = Shape::GN, PM = Shape::PM, PN = Shape::PN, BK = Shape::BK;
-        constexpr int Stages = Shape::Stages, Chunks = Shape::Chunks, LdA = Shape::LdA, LdB = Shape::LdB;
-        constexpr bool KMajorA = Shape::StagingA == Staging::KMajor, KMajorB = Shape::StagingB == Staging::KMajor;
-        auto aligned = [](const Real *x, int stride)
-        { return (reinterpret_cast<std::uintptr_t>(x) | std::uintptr_t(stride * sizeof(Real))) % 16 == 0; };
-        const bool quads_a = aligned(a, StrideA), quads_b = aligned(b, StrideB);
+        using Plan = BlockProductPlan<R, K, C, TransposeA, TransposeB, Real, W>;
+        constexpr TileGrid Grid = Plan::Grid;
+        constexpr int TM = Plan::TM, TN = Plan::TN, PM = Plan::PM, PN = Plan::PN, BK = Plan::BK;
+        constexpr int Stages = Plan::Stages, Chunks = Plan::Chunks, LdA = Plan::LdA, LdB = Plan::LdB;
+        constexpr int Ahead = Stages > 1 ? Stages - 1 : 1;
+        constexpr bool KMajorA = Plan::StagingA == Staging::KMajor, KMajorB = Plan::StagingB == Staging::KMajor;
+        using RowAxis = TileAxis<Plan::StagingA, TM, Plan::GM>;
+        using ColumnAxis = TileAxis<Plan::StagingB, TN, Plan::GN>;
         Real *const ring = reinterpret_cast<Real *>(team.scratch);
-        const int t = team.lane, tm = t / GN, tn = t % GN;
-        const bool computes = t < Shape::Threads;
+        const int tile_row = team.lane / Plan::GN, tile_column = team.lane % Plan::GN;
+        const bool computes = tile_row < Plan::GM;
 
-        for (int pass = 0; pass < Shape::PassesM * Shape::PassesN; ++pass)
+        for (int pass = 0; pass < Grid.passes(); ++pass)
         {
-            const int m0 = pass / Shape::PassesN * PM, n0 = pass % Shape::PassesN * PN;
+            const int m0 = pass / Grid.columnPanels() * PM, n0 = pass % Grid.columnPanels() * PN;
+            const Real *slab_a = a + (KMajorA ? m0 : m0 * StrideA), *slab_b = b + (KMajorB ? n0 : n0 * StrideB);
+            const bool packets_a = packetsAligned(slab_a, StrideA), packets_b = packetsAligned(slab_b, StrideB);
             auto fetch = [&](int c)
             {
-                Real *as = ring + c % Stages * Shape::StageSize, *bs = as + Shape::SizeA;
+                Real *as = ring + c % Stages * Plan::StageSize, *bs = as + Plan::SizeA;
                 const int k0 = c * BK;
                 if constexpr (KMajorA)
-                    stagePanel<BK, PM, StrideA, LdA>(team, a + k0 * StrideA + m0, K - k0, Rows - m0, quads_a, as);
-                else stagePanel<PM, BK, StrideA, LdA>(team, a + m0 * StrideA + k0, Rows - m0, K - k0, quads_a, as);
+                    stagePanel<BK, PM, StrideA, LdA>(team, slab_a + k0 * StrideA, K - k0, Rows - m0, packets_a, as);
+                else stagePanel<PM, BK, StrideA, LdA>(team, slab_a + k0, Rows - m0, K - k0, packets_a, as);
                 if constexpr (KMajorB)
-                    stagePanel<BK, PN, StrideB, LdB>(team, b + k0 * StrideB + n0, K - k0, Cols - n0, quads_b, bs);
-                else stagePanel<PN, BK, StrideB, LdB>(team, b + n0 * StrideB + k0, Cols - n0, K - k0, quads_b, bs);
+                    stagePanel<BK, PN, StrideB, LdB>(team, slab_b + k0 * StrideB, K - k0, Cols - n0, packets_b, bs);
+                else stagePanel<PN, BK, StrideB, LdB>(team, slab_b + k0, Cols - n0, K - k0, packets_b, bs);
                 commitCopies();
             };
 
-            Real acc[T][T];
+            Real sum[TM][TN];
 #pragma unroll
-            for (int i = 0; i < T; ++i)
+            for (int i = 0; i < TM; ++i)
 #pragma unroll
-                for (int j = 0; j < T; ++j) acc[i][j] = Real(0);
+                for (int j = 0; j < TN; ++j) sum[i][j] = Real(0);
 #pragma unroll
-            for (int c = 0; c < Stages - 1; ++c)
+            for (int c = 0; c < Ahead; ++c)
                 if (c < Chunks) fetch(c);
                 else commitCopies();
             for (int c = 0; c < Chunks; ++c)
             {
-                waitForCopies<Stages - 2>();
+                waitForCopies<Ahead - 1>();
                 __syncthreads();
-                if (c + Stages - 1 < Chunks) fetch(c + Stages - 1);
+                if (c + Ahead < Chunks) fetch(c + Ahead);
                 else commitCopies();
-                const Real *as = ring + c % Stages * Shape::StageSize, *bs = as + Shape::SizeA;
+                const Real *as = ring + c % Stages * Plan::StageSize, *bs = as + Plan::SizeA;
                 if (computes)
 #pragma unroll 2
-                    for (int k = 0; k < BK; k += 4)
+                    for (int k = 0; k < BK; k += kPacket)
                     {
-                        Real x[4][T], y[4][T];
-                        operandQuads<Shape::StagingA, T, Shape::GM, LdA>(as, tm, k, x);
-                        operandQuads<Shape::StagingB, T, GN, LdB>(bs, tn, k, y);
+                        Real x[kPacket][TM], y[kPacket][TN];
 #pragma unroll
-                        for (int q = 0; q < 4; ++q)
+                        for (int q = 0; q < kPacket; ++q)
+                        {
+                            RowAxis::template load<LdA>(as, tile_row, k, q, x);
+                            ColumnAxis::template load<LdB>(bs, tile_column, k, q, y);
 #pragma unroll
-                            for (int i = 0; i < T; ++i)
+                            for (int i = 0; i < TM; ++i)
 #pragma unroll
-                                for (int j = 0; j < T; ++j) acc[i][j] = multiplyAdd(x[q][i], y[q][j], acc[i][j]);
+                                for (int j = 0; j < TN; ++j) sum[i][j] = multiplyAdd(x[q][i], y[q][j], sum[i][j]);
+                        }
                     }
             }
             waitForCopies<0>();
             if (computes)
 #pragma unroll
-                for (int i = 0; i < T; ++i)
+                for (int i = 0; i < TM; ++i)
                 {
-                    // Pre-loading all T destination entries overlaps read latency before stores write back.
-                    const int r = m0 + tileIndex<Shape::StagingA, Shape::GM>(i, tm);
-                    Real old[T];
+                    const int r = m0 + RowAxis::position(i, tile_row);
+                    if (r >= Rows) continue;
+                    OutputRow<ColumnAxis, Cols, TN> row{n0, tile_column};
+                    // Batching all TN loads from base before scaling and writing out overlaps their memory latency.
+                    Real sums[TN] = {};
+                    if (beta != Real(0)) row.load(base + r * StrideBase, sums);
 #pragma unroll
-                    for (int j = 0; j < T; ++j)
-                    {
-                        const int col = n0 + tileIndex<Shape::StagingB, GN>(j, tn);
-                        old[j] = beta != Real(0) && r < Rows && col < Cols ? out[r * StrideOut + col] : Real(0);
-                    }
-#pragma unroll
-                    for (int j = 0; j < T; ++j)
-                    {
-                        const int col = n0 + tileIndex<Shape::StagingB, GN>(j, tn);
-                        if (r < Rows && col < Cols) out[r * StrideOut + col] = alpha * acc[i][j] + beta * old[j];
-                    }
+                    for (int j = 0; j < TN; ++j) sums[j] = multiplyAdd(alpha, sum[i][j], beta * sums[j]);
+                    row.store(sums, out + r * StrideOut);
                 }
             __syncthreads();
         }

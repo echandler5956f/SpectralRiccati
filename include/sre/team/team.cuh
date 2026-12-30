@@ -8,7 +8,13 @@ namespace sre
     inline constexpr int kWarpLanes = 32;
     inline constexpr int kBlockTeamLanes = 512;
     inline constexpr int kClusterBlocks = 8;
-    inline constexpr unsigned long kBlockTeamScratch = 48 * 1024;
+    // Narrow block teams claim kLaneScratch bytes of shared memory per lane so multiple blocks co-reside on one SM
+    // while leaving capacity for L1 cache.
+    inline constexpr unsigned long kLaneScratch = 192, kBlockTeamScratch = 48 * 1024;
+    SRE_HD constexpr unsigned long blockTeamScratch(int width)
+    {
+        return width * kLaneScratch < kBlockTeamScratch ? width * kLaneScratch : kBlockTeamScratch;
+    }
 
     // GPUs before Hopper (compute capability 9.0) lack thread-block clusters and never launch one.
     SRE_HD void clusterBarrier()

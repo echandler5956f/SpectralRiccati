@@ -2,6 +2,7 @@
 
 #include "sre/team/team_linalg.cuh"
 #include "sre/team/tile.cuh"
+#include "sre/team/tile_entries.cuh"
 
 #include <type_traits>
 
@@ -66,6 +67,36 @@ namespace sre
         teamAccumulateInPass(team, out.tile, product, keep);
     }
 
+    template <class Real, class Product>
+    struct ScaledProduct
+    {
+        Real scale;
+        Product product;
+    };
+    template <class Real, class Left, class Right, bool Negative>
+    SRE_HD_PART ScaledProduct<Real, TileProduct<Left, Right, Negative>>
+    operator*(Real scale, TileProduct<Left, Right, Negative> product)
+    {
+        return {scale, product};
+    }
+
+    template <class Base, class Product>
+    struct BasedProduct
+    {
+        Base base;
+        Product product;
+    };
+    template <class Real, int R, int C, int Stride, bool Padded, class Left, class Right, bool Negative>
+    SRE_HD_PART auto operator+(Tile<Real, R, C, Stride, false, Padded> base, TileProduct<Left, Right, Negative> product)
+    {
+        return BasedProduct<decltype(base), decltype(product)>{base, product};
+    }
+    template <class Real, int R, int C, int Stride, bool Padded, class Left, class Right, bool Negative>
+    SRE_HD_PART auto operator-(Tile<Real, R, C, Stride, false, Padded> base, TileProduct<Left, Right, Negative> product)
+    {
+        return base + -product;
+    }
+
     template <class Out>
     struct TileEntry;
     template <class Real, int R, int C, int Stride, bool Padded>
@@ -100,6 +131,38 @@ namespace sre
     {
         teamAssignInPass(team, out, product);
         team.sync();
+    }
+    template <class Real, int R, int C, int Stride, bool Padded, class Left, class Right, bool Negative, int W>
+    SRE_HD_PART void teamAssign(const Team<W> &team, Tile<Real, R, C, Stride, false, Padded> out,
+                                ScaledProduct<Real, TileProduct<Left, Right, Negative>> scaled)
+    {
+        if constexpr (W == kVectorThread)
+        {
+            teamAssign(team, out, scaled.product);
+            teamForEntries(team, [&](auto &x) { x *= scaled.scale; }, out);
+        }
+        else
+            teamMultiply<R, Left::Cols, C, Left::kTransposed, Right::kTransposed, Left::kStride, Right::kStride,
+                         Stride>(team, scaled.product.left.entries, scaled.product.right.entries, out.entries,
+                                 Negative ? -scaled.scale : scaled.scale);
+    }
+    template <class Real, int R, int C, int Stride, bool Padded, class Base, class Left, class Right, bool Negative,
+              int W>
+    SRE_HD_PART void teamAssign(const Team<W> &team, Tile<Real, R, C, Stride, false, Padded> out,
+                                BasedProduct<Base, TileProduct<Left, Right, Negative>> sum)
+    {
+        if constexpr (Team<W>::Block)
+        {
+            blockMultiply<R, Left::Cols, C, Left::kTransposed, Right::kTransposed, Left::kStride, Right::kStride,
+                          Stride, Base::kStride>(team, sum.product.left.entries, sum.product.right.entries, out.entries,
+                                                 Real(Negative ? -1 : 1), sum.base.entries, Real(1));
+            team.sync();
+        }
+        else
+        {
+            if (out.entries != sum.base.entries) teamCopy(team, out, sum.base);
+            teamAdd(team, out, sum.product);
+        }
     }
     template <class Out, class Product, int W>
     SRE_HD_PART void teamAdd(const Team<W> &team, Out out, Product product)

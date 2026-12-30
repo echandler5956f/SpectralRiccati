@@ -13,6 +13,8 @@ namespace sre
         return (Cols + Lanes - 1) / Lanes * Lanes;
     }
 
+    inline constexpr int kPacket = 4;
+
     // Matrix rows on Team<kVectorThread> pad to whole SIMD registers so full-width vector stores never cross row
     // boundaries, while column vectors remain contiguous.
     template <class Real, int Cols, int W>

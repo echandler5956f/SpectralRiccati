@@ -144,7 +144,8 @@ namespace sre
     {
         if constexpr (Team<W>::Block)
         {
-            blockMultiply<R, K, C, TransposeA, TransposeB, StrideA, StrideB, StrideOut>(team, a, b, out, alpha, beta);
+            blockMultiply<R, K, C, TransposeA, TransposeB, StrideA, StrideB, StrideOut>(team, a, b, out, alpha, out,
+                                                                                        beta);
         }
         else if constexpr (W == kWarpLanes && std::is_same_v<Real, float> && R > 8 && C > 8 && K > 8)
         {
