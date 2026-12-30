@@ -4,6 +4,8 @@
 </picture>
 
 <p align="center">
+  <a href="https://echandler5956f.github.io/spectral-riccati/">Website</a> &nbsp;·&nbsp;
+  <a href="https://echandler5956f.github.io/spectral-riccati/paper.pdf">Paper</a> &nbsp;·&nbsp;
   <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
   <a href="#feedback-gains">Feedback gains</a> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
@@ -12,21 +14,21 @@
   <a href="#reproducing-the-paper">Benchmarks</a>
 </p>
 
-`spectral-riccati` is a C++20 and Python library for nonlinear optimal control on GPUs and CPUs, implementing *The
-Spectral Riccati Equations of Optimal Control* by Ethan Chandler and Guanrui Li. Piecewise shooting factors a horizon
-in O(N) time by splitting it into N segments joined by state continuity alone. Trajectory derivatives remain
-discontinuous across segments, capping accuracy at algebraic convergence. Global Gauss–Legendre collocation represents
-the entire trajectory as a single polynomial for spectral accuracy, yet couples all s stages into a dense O(s³)
-optimality system in temporal coordinates.
+`spectral-riccati` is the C++20 and Python library behind
+[*The Spectral Riccati Equations of Optimal Control*](https://echandler5956f.github.io/spectral-riccati/paper.pdf) by
+Ethan Chandler and Guanrui Li. For decades, linear-time Riccati recursions have seemed exclusive to piecewise shooting
+methods, while global collocation has paid for spectral accuracy with cubic complexity. We show that this dichotomy
+between speed and accuracy is an artifact of temporal coordinates. In Legendre coordinates, global Gauss–Legendre
+collocation admits a linear-time Riccati recursion in polynomial degree and recovers continuous-time
+Hamilton–Jacobi–Bellman (HJB) feedback gains superexponentially fast.
 
-Expressing that global polynomial in shifted Legendre coordinates eliminates the O(s³) bottleneck. On time-invariant
-subproblems, the complete Gauss–Legendre optimality system is block-tridiagonal in polynomial degree. Dynamic
-programming in degree yields the *Spectral Riccati Equations* (SRE), an O(s) Hamiltonian recursion coupling a regulator
-Riccati step and a Kalman filter update at every degree. Pairing the backward regulator with the forward filter recovers
-continuous-time Hamilton–Jacobi–Bellman (HJB) feedback gains superexponentially fast. When the problem data vary in
-time, folding local variation across the Gauss nodes forms the *Spectral Riccati lattice*, an optimal continuous-time
-preconditioner for collocation. Inside Newton–Krylov SQP, inner GMRES counts shrink as s grows and vanish past a finite
-stage count, so higher accuracy can make nonlinear solves *faster*.
+When the problem data vary in time, folding local variation into the *Spectral Riccati lattice* yields an optimal
+continuous-time preconditioner for nonlinear collocation. Inside Newton–Krylov SQP, inner GMRES counts shrink as stage
+count s grows and drop to zero past a finite resolution. On nonlinear problems, demanding higher accuracy makes the
+solver *faster*. One solver computes a 4.2-million-stage orbital transfer in seconds and tracks a simulated quadrotor
+to nanometer accuracy in a millisecond. The
+[companion website](https://echandler5956f.github.io/spectral-riccati/) walks through the theory and results
+interactively.
 
 <img src="media/results.svg" width="100%" alt="Benchmark comparisons on an NVIDIA GeForce RTX 5090 Laptop GPU, showing SRE 4,840 times faster than Birkhoff pseudospectral collocation on the 775.6-revolution orbital transfer and 64,900 times more accurate than Crocoddyl on 1 kHz closed-loop quadrotor flight.">
 
@@ -78,25 +80,31 @@ for stages in (2**12, 2**14, 2**20):
 1,048,576 stages   1657 ms   J = 2.535084848e-04   Krylov [0 0 0 0 0 0]
 ```
 
-At 4,096 stages (5.3 nodes per revolution), the solve takes 90 ms and attains two digits of the optimal objective
-J* = 2.535084846690e-4. Raising the polynomial degree to 16,384 stages reduces wall time to 58 ms while recovering nine
-digits of J*. Sequential quadratic programming (SQP) converges in six full Newton steps on all three grids, and
-`krylov_steps` records the inner GMRES iterations per linearized subproblem. Because the Spectral Riccati lattice
-preconditions the collocation operator more accurately as s increases, total GMRES iterations fall from 79 at 4,096
-stages to 11 at 16,384. At 1,048,576 stages, the initial lattice sweep satisfies the 10<sup>−7</sup> relative residual
-tolerance directly on all six subproblems.
+At 4,096 stages (5.3 nodes per revolution), the solve takes 90 ms and attains two digits of the reference optimum
+J* = 2.535084846690e-4. Raising the polynomial degree to 16,384 stages drops solve time to 58 ms while recovering nine
+digits of J*. On this transfer, it costs less to recover the first nine digits of the objective than the first two.
+Each `sre.solve` call builds and captures a fresh CUDA Graph inside that timing, whereas reusing a `Solver` or running
+the C++ benchmark in Table I executes the captured graph in 70 ms and 47 ms.
+
+Sequential quadratic programming (SQP) takes six full Newton steps on all three grids, while `krylov_steps` records the
+inner GMRES iterations per linearized subproblem. Because the Spectral Riccati lattice preconditions collocation more
+accurately as s grows, total GMRES iterations fall from 79 at 4,096 stages to 11 at 16,384. At 1,048,576 stages, the
+initial lattice sweep passes the 10<sup>−7</sup> relative residual test directly on all six subproblems.
 
 ## Feedback Gains
 
-Alongside the optimal trajectory, `sre.solve` returns `solution.policy`, a continuous-time feedback law defined across
-the entire horizon. Approximating the feedback gain by a single polynomial might seem natural when the state and control
-are polynomials, yet even a strictly convex time-invariant regulator can develop poles in complex time. Although the
-state-costate Hamiltonian flow is entire, the Riccati matrix P(t) projects its Lagrangian subspace onto state space and
-blows up wherever that projection loses rank in complex time. These *complex conjugate points* lie off the real horizon
-yet bound the ellipse of analyticity, capping every polynomial gain approximation at a fixed geometric rate. SRE avoids
-interpolating P(t) directly by combining the backward regulator with a forward Kalman filter covariance into bounded,
-entire dual coordinates at the Gauss nodes. Taking the quotient of their polynomial interpolants yields a rational gain
-whose denominator places poles on the conjugate points, achieving superexponential convergence.
+Alongside the optimal trajectory, `sre.solve` returns `solution.policy`, a continuous-time feedback law across the
+entire horizon. Because the state and control are polynomials, it is natural to expect the feedback gain to be well
+approximated by a polynomial as well. Yet even on a strictly convex time-invariant regulator, the continuous-time
+Riccati matrix P(t) develops poles in complex time. Why does the optimal gain develop poles when the optimal
+trajectories have none? The Hamiltonian state-costate flow is entire, whereas P(t) projects its Lagrangian subspace
+onto state space and blows up wherever that projection turns vertical in complex time.
+
+These *complex conjugate points* lie off the real horizon yet bound the domain of analyticity, capping every
+polynomial gain at a fixed geometric rate. SRE avoids interpolating P(t) directly by pairing the backward regulator
+with a forward Kalman filter covariance in bounded, entire dual coordinates at the Gauss nodes. Dividing their
+polynomial interpolants forms a rational gain whose denominator places poles on those singularities, so the gain
+converges superexponentially fast.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="media/race-still.webp">
@@ -117,13 +125,15 @@ controller = sre.Controller(problem, horizon, stages=64)
 policy = controller.plan(t, x, reference)     # one SQP step from the previous plan
 ```
 
-For real-time receding-horizon control, `sre.Controller` warm-starts each cycle from the shifted polynomial of the
-previous plan and executes one Newton–Krylov SQP step. We evaluate it on a simulated 3D rigid-body quadrotor with smooth
-softplus control limits, replanning a 1 s horizon at 1 kHz with 10 kHz rational HJB feedback along an aggressive
-Lissajous reference. At 16 stages, a median of two GMRES steps per tick gives a 0.89 ms solve time. Raising the
-resolution to 128 stages eliminates Krylov corrections on 97.9% of ticks, reducing median solve time to 0.75 ms and
-position RMSE to 2.86 nm. Discontinuous derivatives across shooting segments stall Crocoddyl at 0.186 mm in 4.92 ms and
-Acados at 1.42 mm in 8.87 ms. At 128 stages, SRE reduces position error by 64,900× and 494,000× while running 7× and 12×
+For real-time receding-horizon control, `sre.Controller` warm-starts each tick from the time-shifted polynomial of
+the previous plan and executes one Newton–Krylov SQP step. In the flight benchmark of Table II, the C++ controller
+runs the same loop on a simulated 3D rigid-body quadrotor with smooth softplus actuator limits, replanning a 1 s
+horizon at 1 kHz with 10 kHz rational HJB feedback along an aggressive Lissajous reference.
+
+At 16 stages, a median of two GMRES steps per tick leaves SRE at 0.89 ms. So we increase the resolution to make SRE
+run faster. Raising s to 128 eliminates Krylov corrections on 97.9% of ticks, pulling median solve time to 0.75 ms and
+position RMSE to 2.86 nm. Broken smoothness across shooting boundaries stalls Crocoddyl at 0.186 mm in 4.92 ms and
+Acados at 1.42 mm in 8.87 ms. At 128 stages, SRE cuts position error by 64,900× and 494,000× while running 7× and 12×
 faster.
 
 <img src="media/flight-gain.webp" width="100%" alt="Feedback gain from lateral body velocity to thrust on the hardest turn of the simulated quadrotor flight, showing complex-time phase portraits above and the real-horizon trace below for the exact HJB gain, SRE at 128 stages, Crocoddyl at 20 intervals, and Acados at 20 intervals.">
@@ -155,18 +165,20 @@ system C++20 compiler. On small grids where GPU kernel-launch latency exceeds ar
 
 ## How It Works
 
-An s-stage Gauss–Legendre collocation scheme represents the state and control on one global polynomial, but in nodal
-Lagrange coordinates its Butcher integration matrix is dense. Every stage equation couples to all others, direct
-factorization scales as O(s³), and the absence of Markovian structure precludes a Riccati recursion in time. Hairer and
-Wanner's W-transform expresses the stage equations in shifted orthonormal Legendre polynomials ordered by degree.
-Integration becomes tridiagonal because the integral of mode k ≥ 1 projects solely onto degrees k − 1 and k + 1. Stiff
-ODE solvers have exploited that tridiagonal Jacobian structure for decades, yet stiff integration involves neither an
-objective nor costates. In optimal control, changing coordinates helps only when the surrounding variational terms
-preserve that sparsity. By Parseval's identity, the W-transform maps the quadrature-weighted running cost into an
-unweighted block-diagonal Hessian across degrees. Every oscillatory mode k ≥ 1 integrates to zero across the horizon, so
-both the initial state and the terminal cost enter only the degree-0 mean mode. Time-invariant subproblems collapse into
-a block-tridiagonal KKT system in polynomial degree. Chebyshev collocation admits no such tridiagonal structure in any
-basis.
+### From Temporal Coupling to Legendre Coordinates
+
+In nodal Lagrange coordinates, an s-stage Gauss–Legendre scheme couples every stage equation to all others through a
+dense Butcher matrix. Direct factorization scales as O(s³), and the lack of Markovian structure rules out a Riccati
+recursion in time. Hairer and Wanner's W-transform rewrites the stage equations in shifted orthonormal Legendre
+polynomials ordered by degree, where integration becomes tridiagonal because the integral of mode k ≥ 1 couples only
+its immediate neighbors k − 1 and k + 1.
+
+Stiff ODE solvers have exploited that tridiagonal Jacobian for decades, yet stiff integration has no cost or costate.
+In optimal control, a coordinate change helps only if the variational structure survives it. By Parseval's identity,
+the W-transform maps the quadrature-weighted running cost into an unweighted block-diagonal Hessian across degrees.
+Every oscillatory mode k ≥ 1 integrates to zero across the horizon, so both the initial state and the terminal cost
+enter only the degree-0 mean mode. Time-invariant subproblems therefore collapse into a block-tridiagonal KKT system
+in polynomial degree. Chebyshev collocation admits no such tridiagonal structure in any basis.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="media/collapse-still.webp">
@@ -175,37 +187,48 @@ basis.
 
 <p align="center"><sub>Transforming a 10-stage time-invariant optimality matrix from nodal Lagrange polynomials (L₁
 through L₁₀) to shifted Legendre polynomials (P₀ through P₉) converts dense O(s³) stage coupling into a
-block-tridiagonal O(s) chain. Dynamics blocks A and B couple adjacent degrees, running-cost blocks Q and R remain
+block-tridiagonal O(s) system. Dynamics blocks A and B couple adjacent degrees, running-cost blocks Q and R remain
 diagonal, and the terminal Hessian Qf enters only the mean mode P₀.</sub></p>
 
-Generic block elimination could factor this tridiagonal chain in O(s) operations, but its pivots would carry no
-variational meaning for feedback control. Unlike Markovian shooting, where decisions at step k cannot alter constraint
-k − 1, Legendre integration couples consecutive degrees in both directions. Degree k − 1 supplies an incoming
-*forward-feed* state to degree k, whereas integrating degree k + 1 subtracts higher-degree velocity from degree k
-through a non-causal *back-feed*. Dualizing that reverse coupling via a Legendre–Fenchel transform replaces the primal
-velocity with its conjugate costate, turning the Lagrangian running cost into a continuous-time Hamiltonian. Dynamic
-programming from degree s − 1 down to 0 becomes a min–max saddle recursion on 2n-dimensional phase space. At each
-degree, condensing higher modes updates an effective 2n × 2n Hamiltonian through a regulator Riccati step coupled with a
-Kalman filter update. Whereas classical duality separates regulation and filtering into backward and forward time,
-non-causal integration intertwines them at every polynomial degree in the Spectral Riccati Equations.
+### Bellman's Principle in Polynomial Degree
 
-When dynamics and costs vary along the horizon, multiplication by the problem data no longer commutes with integration,
-recoupling the polynomial degrees. Between adjacent Gauss–Legendre nodes, however, smooth data vary gently enough for a
-few local Legendre modes to capture the change. Without splitting the global polynomial, we project the linearized
-Hamiltonian onto all s + 1 inter-node *views* and fold every view downward in degree in parallel. Across the nodes,
-causality separates the recursion back into time. Parallel O(log s) scans propagate the regulator backward from T and
-the Kalman filter forward from 0 to form the *Spectral Riccati lattice*. The lattice supplies both the time-varying
-rational HJB policy and a right preconditioner for Newton–Krylov SQP whose collocation residual decays as O(1/s²),
-matching exact continuous-time integration. Outer SQP counts stay invariant to s, while inner GMRES iterations shrink
-with resolution and vanish on fine grids.
+Generic block elimination already factors that tridiagonal system in O(s) work, yet its pivots hide what they mean for
+feedback control. Unlike Markovian shooting, where decisions at step k cannot alter constraint k − 1, Legendre
+integration acts in both directions of degree. Degree k − 1 supplies a *forward-feed* state to degree k, while
+integrating degree k + 1 subtracts higher-degree velocity from degree k through a non-causal *back-feed*.
+
+Replacing that velocity with its conjugate costate is a Legendre–Fenchel transform, which turns a Lagrangian running
+cost into a Hamiltonian. Dynamic programming from degree s − 1 down to 0 becomes a min–max saddle recursion on 2n
+dimensions whose cost-to-go is an effective 2n × 2n Hamiltonian. At every degree, condensing higher modes couples a
+regulator Riccati step with a Kalman filter update. Whereas Kalman's 1960 duality puts regulation and filtering in
+opposite directions of time, non-causal integration intertwines them at every polynomial degree in the Spectral
+Riccati Equations.
+
+### Time Variation and the Spectral Riccati Lattice
+
+Once the problem data vary in time, multiplication by the data no longer commutes with integration, recoupling the
+polynomial degrees. Between consecutive Gauss–Legendre nodes, however, smooth data vary gently enough for a few local
+Legendre modes to capture the change without splitting the global polynomial. We project the linearized Hamiltonian
+onto all s + 1 inter-node *views* and fold every view downward in degree in parallel, while c₁, ..., cₛ remain the
+only collocation stages of the problem.
+
+Causality across the nodes then separates the recursion back into time. Parallel O(log s) scans run the regulator
+backward from T and the Kalman filter forward from 0 to form the *Spectral Riccati lattice*. The lattice supplies both
+the time-varying rational HJB policy and an optimal continuous-time right preconditioner for Newton–Krylov SQP whose
+collocation residual decays as O(1/s²). Outer SQP counts stay invariant to s, while inner GMRES counts shrink with
+resolution and drop to zero past a finite stage count.
+
+If you want to read Sections II through V in a page of NumPy before diving into C++ and CUDA, start with
+[`collocation.py`](paper/figures/collocation.py) and [`scalar_regulator.py`](paper/figures/scalar_regulator.py).
 
 ## C++
 
-GPU warps and AVX2 vector lanes execute the same C++20 header templates alongside a small compiled library for
+GPU warps and AVX2 vector lanes execute the same C++20 mathematical text alongside a small compiled library for
 Gauss–Legendre quadrature and fast Legendre transforms, with no external linear-algebra dependencies. From Python, each
-problem compiles those same headers at runtime and reproduces the ahead-of-time C++ iterates bit for bit on the same
-device. [`include/`](include/README.md) documents compile-time problem definitions, CUDA Graph capture, and the headers
-corresponding to the main equations and algorithms of the paper.
+problem generates C++20 derivatives from your NumPy expressions, compiles those same headers at runtime, and reproduces
+the ahead-of-time C++ iterates bit for bit on the same device. [`include/`](include/README.md) documents compile-time
+problem definitions, CUDA Graph capture, a guide to reading the code alongside the paper, and the production layers
+built around Algorithms 1–3.
 
 ```bash
 cmake -B build && cmake --build build --target solve_orbit

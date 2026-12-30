@@ -6,6 +6,8 @@
 
 namespace sre
 {
+    // GainTable stores uniformly sampled M x N feedback gains K(t) evaluated from the rational chart (49) for
+    // constant-time lookup inside a real-time control loop.
     template <int N, int M>
     class GainTable
     {

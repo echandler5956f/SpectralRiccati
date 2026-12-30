@@ -27,6 +27,7 @@ gpu = ["nvidia-cuda-nvrtc>=13.4,<14", "nvidia-cuda-runtime>=13.4,<14", "nvidia-c
 benchmarks = ["spectral-riccati[gpu]", "spectral-riccati-benchmarks"]
 
 [project.urls]
+Homepage = "https://echandler5956f.github.io/spectral-riccati/"
 Repository = "https://github.com/echandler5956f/SpectralRiccati"
 
 [tool.scikit-build]

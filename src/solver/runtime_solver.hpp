@@ -21,6 +21,9 @@
 
 namespace sre
 {
+    // RuntimeSolver runs Algorithm 3 on the GPU when state and control dimensions are known only at runtime, as from
+    // Python. It runs the single-thread kernels in solver_program.cuh to size memory and record the solver's phases,
+    // then captures that replay as a CUDA Graph on the first solve.
     template <class LatticeReal, class K>
     class RuntimeSolver final : public Solver
     {

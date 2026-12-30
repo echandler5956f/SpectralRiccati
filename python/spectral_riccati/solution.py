@@ -12,7 +12,19 @@ from .policy import FeedbackPolicy
 
 @dataclass(frozen=True)
 class Solution:
-    """Nodal arrays have shape (n, s) or (m, s) for a single problem and prepend a leading batch axis for batches."""
+    """Converged primal-dual trajectory, continuous-time HJB feedback policy, and SQP history.
+
+    For a single problem, nodal arrays x, costate, rates, and costate_rates have shape (n, s) and u has shape (m, s),
+    while batched solves prepend a leading batch axis and solution[b] slices out problem b. Quadrature nodes and weights
+    lie on [0, 1], t gives physical node times on [0, horizon], and rates and costate_rates hold physical time
+    derivatives. Evaluate policy in physical time t for closed-loop control u(t, x) or rational HJB gains, and use
+    interpolation in normalized time c on [0, 1] to sample raw nodal arrays.
+
+    When gains=True, chart stores X_i and the control-projected numerator -R_i^{-1} (B_i^T Y_i + S_i^T X_i) of shape
+    (n * n + m * n, s) formed from (X_i, Y_i) in (35) and (49) to back policy. Per-step SQP metrics can be read through
+    krylov_steps or column(name), with column names ("objective", "defect", "stationarity", "merit", "status",
+    "krylov_steps", "krylov_converged", "step", "morse", "shift", "restoring").
+    """
 
     nodes: np.ndarray
     weights: np.ndarray

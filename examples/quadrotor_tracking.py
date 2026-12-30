@@ -2,7 +2,9 @@
 """Closed-loop 1 kHz receding-horizon Lissajous tracking for a 13-state rigid-body quadrotor, after Section VIII-B.
 
 Each millisecond tick advances a 1 s horizon with one Gauss-Newton SQP step subject to the smooth softplus actuator
-barrier. Between replans, the rational HJB gain chart (49) closes the feedback loop at 10 kHz.
+barrier. Between replans, the rational HJB gain chart (49) closes the feedback loop at 10 kHz. This standalone Python
+script uses a 13-state unit-quaternion model, whereas the C++ paper benchmark in paper/quadrotor/ uses an equivalent
+14-state unit dual-quaternion representation.
 """
 
 import argparse
@@ -91,6 +93,7 @@ def rk4(x, u, h):
 
 def fly(duration=PERIOD, device="gpu", threads=1):
     """Simulate closed-loop 1 kHz replanning and return position errors, replan times, and final Krylov count."""
+    # Passing curvature="cost" drops dynamics second derivatives to form the Gauss-Newton SQP-RTI Hessian.
     problem = sre.Problem(states=13, controls=4, parameters=17, dynamics=dynamics, running_cost=running_cost,
                           terminal_cost=state_cost, curvature="cost")
     reference = flat_reference()

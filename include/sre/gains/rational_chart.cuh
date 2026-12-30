@@ -5,6 +5,9 @@
 
 namespace sre
 {
+    // RationalChart owns the batched nodal dual-chart buffers of Section VI-F, storing X_i and the control-projected
+    // numerator -R_i^{-1} (B_i^T Y_i + S_i^T X_i) formed from (X_i, Y_i) in (35) and (49). Calling phases() binds the
+    // lattice's backward Riccati and forward Kalman scans into ChartPhases to update the chart after each SQP step.
     template <int N, int M>
     class RationalChart
     {
