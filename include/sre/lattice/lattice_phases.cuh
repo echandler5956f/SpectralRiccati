@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sre/banded/banded_view_team.cuh"
+#include "sre/collocation/collocation_kernels.cuh"
 #include "sre/lattice/affine_sweep.cuh"
 #include "sre/lattice/lattice_solve_kernels.cuh"
 #include "sre/lattice/lattice_storage.hpp"
@@ -111,11 +112,14 @@ namespace sre
                 tables.shape.views,
                 StateOffsets<Field, N>{tables.shape, a.authorities, scratch.gradients, scratch.state_offsets});
             foldAndSweep<AffineWidth>(map, tables.levels, affine<false>(scratch.state_offsets, scratch.states));
+            KrylovReal *nodal_pairs = scratch.local_forcing.data, *product_modes = scratch.local_forcing.data;
             map.template lightItems<VectorWidth>(
                 tables.shape.stages,
-                NodalRates<Field, N, KrylovReal>{tables.shape, nodal_hamiltonians, scratch.states, scratch.gradients,
-                                                 a.value_hessians, scratch.nodal_rates});
-            KrylovReal *product_modes = scratch.local_forcing.data;
+                NodalPairs<Field, N, KrylovReal>{
+                    tables.shape, scratch.states, scratch.gradients, a.value_hessians, {nodal_pairs}});
+            map.threads(long(Pair) * tables.shape.stages,
+                        NodalProduct<N, KrylovReal>{tables.shape.stages, nodal_hamiltonians, nodal_pairs, nullptr,
+                                                    nullptr, scratch.nodal_rates.data});
             map.transform(Product::Analysis, scratch.nodal_rates.data, product_modes, Pair);
             const long length = long(Pair) * tables.shape.stages;
             map.threads(fieldRuns<KrylovReal>(length),

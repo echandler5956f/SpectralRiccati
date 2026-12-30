@@ -27,6 +27,8 @@ namespace sre::cpu
 
     // CpuMapping executes the solver phases of a single problem using SIMD vector-register teams
     // (Team<kVectorThread>). When a ThreadTeam is attached, spreadItems distributes heavy work across worker threads.
+    // Large single-problem solves distribute light node and transform passes as well once field traffic outweighs
+    // dispatch overhead.
     // As in TeamMapping, a control phase that clears the innermost loop condition disables subsequent phases until the
     // loop body exits.
     class CpuMapping
@@ -38,36 +40,27 @@ namespace sre::cpu
             ThreadTeam *team = nullptr;
         };
 
-        CpuMapping(RowTransform &transform, ThreadTeam *team) : transform_(transform), team_(team) {}
+        CpuMapping(const RowTransform &transform, ThreadTeam *team, bool shares_light_phases = false)
+            : transform_(transform), team_(team), light_team_(shares_light_phases ? team : nullptr)
+        {
+        }
 
         Condition condition(const int *flags, int keep = 1) const { return {flags, keep}; }
 
         template <int W, class F>
         void items(long count, const F &f)
         {
-            if (!enabled_) return;
-            for (long item = 0; item < count; ++item) runItem(f, 0, int(item));
+            if (enabled_) runItems(light_team_, count, f);
         }
         template <int W, class F>
         void spreadItems(long count, const F &f)
         {
-            if (!enabled_) return;
-            if (!team_) return items<W>(count, f);
-            // Nodal fields store consecutive stages side by side, so grouping eight nodes per task prevents false
-            // sharing across 64-byte cache lines, whereas each PerView item occupies its own contiguous block.
-            constexpr long Together = requires { F::PerView; } ? 1 : 64 / sizeof(double);
-            team_->run((count + Together - 1) / Together,
-                       [&](int, int group)
-                       {
-                           const long end = std::min(count, (group + 1L) * Together);
-                           for (long item = long(group) * Together; item < end; ++item) runItem(f, 0, int(item));
-                       });
+            if (enabled_) runItems(team_, count, f);
         }
         template <int W, class F>
         void lightItems(long count, const F &f)
         {
-            if constexpr (HasNodeLoop<F>) threads(count, f);
-            else items<W>(count, f);
+            items<W>(count, f);
         }
         template <class F>
         void partItems(long count, int, const F &f)
@@ -78,10 +71,16 @@ namespace sre::cpu
         template <class F>
         void threads(long count, const F &f)
         {
+            constexpr long kEntriesPerTask = 4096;
             if (!enabled_) return;
-            if constexpr (HasNodeLoop<F>) runAcrossNodes(f);
+            if constexpr (HasNodeLoop<F>) share(light_team_, F::Pair, [&](int row) { runAcrossNodes(f, row); });
             else
-                for (long e = 0; e < count; ++e) f(0, int(e));
+                share(light_team_, (count + kEntriesPerTask - 1) / kEntriesPerTask,
+                      [&](int task)
+                      {
+                          const long end = std::min(count, (task + 1L) * kEntriesPerTask);
+                          for (long e = task * kEntriesPerTask; e < end; ++e) f(0, int(e));
+                      });
         }
         template <class F, class... Conditions>
         void control(const F &f, const Conditions &...)
@@ -119,9 +118,10 @@ namespace sre::cpu
         template <class Body>
         Fork fork(Body &&body)
         {
-            if (team_) team_->startSideTask(body);
+            ThreadTeam *const aside = light_team_ ? nullptr : team_;
+            if (aside) aside->startSideTask(body);
             else body();
-            return {team_};
+            return {aside};
         }
         void join(Fork fork)
         {
@@ -131,7 +131,9 @@ namespace sre::cpu
         template <class Field>
         void transform(Product product, const Field *in, Field *out, int fields)
         {
-            if (enabled_) transform_.product(product, in, out, fields);
+            if (!enabled_) return;
+            transform_.product(product, in, out, fields,
+                               [&](int count, auto &&task) { share(light_team_, count, task); });
         }
         template <class Program>
         void fuse(const Program &program)
@@ -140,6 +142,26 @@ namespace sre::cpu
         }
 
     private:
+        template <class Task>
+        static void share(ThreadTeam *team, long count, Task &&task)
+        {
+            if (team) return team->run(count, [&](int, int index) { task(index); });
+            for (long index = 0; index < count; ++index) task(int(index));
+        }
+        // Nodal fields store consecutive stages side by side, so grouping eight nodes per task prevents false sharing
+        // across 64-byte cache lines, whereas each PerView item occupies its own contiguous block.
+        template <class F>
+        static void runItems(ThreadTeam *team, long count, const F &f)
+        {
+            constexpr long Together = requires { F::PerView; } ? 1 : 64 / sizeof(double);
+            share(team, (count + Together - 1) / Together,
+                  [&](int group)
+                  {
+                      const long end = std::min(count, (group + 1L) * Together);
+                      for (long item = group * Together; item < end; ++item) runItem(f, 0, int(item));
+                  });
+        }
+
         Condition enter(const Condition &condition)
         {
             enabled_ = condition.keeps(0);
@@ -151,8 +173,8 @@ namespace sre::cpu
             enabled_ = outer.keeps(0);
         }
 
-        RowTransform &transform_;
-        ThreadTeam *team_;
+        const RowTransform &transform_;
+        ThreadTeam *team_, *light_team_;
         Condition innermost_ = {};
         bool enabled_ = true;
     };

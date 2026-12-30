@@ -37,7 +37,7 @@ namespace
         kForcing,
         kScan,
         kOffsets,
-        kRates,
+        kPairs,
         kAdd,
         kIntegrate,
         kProduct,
@@ -49,7 +49,7 @@ namespace
         kPhases
     };
     const char *const kNames[kPhases] = {"barrier",      "synthesis",   "analysis",      "view projection",
-                                         "view forcing", "affine scan", "state offsets", "nodal rates",
+                                         "view forcing", "affine scan", "state offsets", "nodal pairs",
                                          "add",          "integrate",   "nodal product", "precondition",
                                          "apply",        "norm",        "CGS pass, 16",  "dots, 16"};
 
@@ -118,10 +118,10 @@ namespace
                         views, StateOffsets<float, N>{lattice.tables.shape, a.authorities, scratch.gradients,
                                                       scratch.state_offsets});
                     break;
-                case kRates:
+                case kPairs:
                     map.template lightItems<Lattice::VectorWidth>(
-                        s, NodalRates<float, N, K>{lattice.tables.shape, lattice.nodal_hamiltonians, scratch.states,
-                                                   scratch.gradients, a.value_hessians, scratch.nodal_rates});
+                        s, NodalPairs<float, N, K>{lattice.tables.shape, scratch.states, scratch.gradients,
+                                                   a.value_hessians, scratch.nodal_rates});
                     break;
                 case kAdd:
                     map.threads(fieldRuns<K>(long(Pair) * s), Sum<K>{long(Pair) * s, x, scratch.local_forcing.data, y});

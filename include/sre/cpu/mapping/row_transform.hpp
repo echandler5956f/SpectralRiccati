@@ -1,15 +1,17 @@
 #pragma once
 
 #include "sre/cpu/rows/table_product.hpp"
+#include "sre/cpu/runtime/thread_scratch.hpp"
 #include "sre/legendre/dense_product_tables.hpp"
 
 #include <algorithm>
-#include <vector>
+#include <cstddef>
 
 namespace sre::cpu
 {
-    // RowTransform evaluates the parity-split dense W-transform and view-projection products of DenseProductTables on
-    // one CPU thread, interleaving TableProduct::Fields fields per pass.
+    // RowTransform evaluates the parity-split dense W-transform and view-projection products of DenseProductTables
+    // across L1-resident column tiles, optionally distributing the split, tile-multiply, and recombination steps across
+    // worker threads.
     class RowTransform
     {
     public:
@@ -17,96 +19,116 @@ namespace sre::cpu
             : tables_(tables), stages_(tables.stages), half_((tables.stages + 1) / 2), views_(tables.stages + 1),
               half_views_((tables.stages + 2) / 2)
         {
-            const std::size_t outputs = std::max(half_, tables.view_modes * half_views_);
-            inputs_.resize(2 * kFields * std::size_t(stages_ + 1));
-            even_.resize(kFields * outputs);
-            odd_.resize(kFields * outputs);
         }
 
         template <class Field>
-        void product(Product product, const Field *in, Field *out, int fields)
+        void product(Product product, const Field *in, Field *out, int fields) const
         {
-            const long out_stride = product == Product::ViewProjection ? long(tables_.view_modes) * views_ : stages_;
-            for (int f = 0; f < fields; f += kFields)
-            {
-                const int count = std::min(kFields, fields - f);
-                const Field *from = in + long(f) * stages_;
-                Field *to = out + f * out_stride;
-                switch (product)
-                {
-                case Product::Synthesis:
-                    evenOdd(static_cast<const double *>(tables_.synthesis), half_, 1, stages_, from, to, count);
-                    break;
-                case Product::ViewProjection:
-                    evenOdd(static_cast<const double *>(tables_.views), half_views_, tables_.view_modes, views_, from,
-                            to, count);
-                    break;
-                case Product::Analysis:
-                    analyze(from, to, count);
-                    break;
-                }
-            }
+            this->product(product, in, out, fields,
+                          [](int count, auto &&task)
+                          {
+                              for (int index = 0; index < count; ++index) task(index);
+                          });
+        }
+        template <class Field, class Share>
+        void product(Product product, const Field *in, Field *out, int fields, Share &&share) const
+        {
+            const Halves halves = halvesOf(product);
+            const int groups = (fields + kFields - 1) / kFields, tiles = TableProduct::tiles(halves.outputs);
+            const long inputs = long(kFields) * halves.evens, sums = long(kFields) * halves.outputs;
+            const std::size_t entries = std::size_t(groups) * 2 * (inputs + sums);
+            double *staged = reinterpret_cast<double *>(threadScratch(entries * sizeof(double))),
+                   *results = staged + groups * 2 * inputs;
+            share(groups,
+                  [&](int group)
+                  {
+                      double *even = staged + group * 2 * inputs;
+                      for (int f = 0; f < kFields; ++f)
+                          split(product, in + long(std::min(group * kFields + f, fields - 1)) * stages_, f, even,
+                                even + inputs);
+                  });
+            share(2 * tiles,
+                  [&](int task)
+                  {
+                      const int odd = task / tiles;
+                      for (int group = 0; group < groups; ++group)
+                          TableProduct::applyTile(staged + (group * 2 + odd) * inputs, odd ? halves.odds : halves.evens,
+                                                  odd ? halves.odd_table : halves.even_table, halves.step,
+                                                  halves.outputs, task % tiles, results + (group * 2 + odd) * sums,
+                                                  halves.outputs);
+                  });
+            share(fields,
+                  [&](int f)
+                  {
+                      const double *even = results + f / kFields * 2 * sums + long(f % kFields) * halves.outputs;
+                      if (product == Product::Analysis) interleave(even, even + sums, out + long(f) * stages_);
+                      else if (product == Product::Synthesis)
+                          mirror(even, even + sums, half_, 1, stages_, out + long(f) * stages_);
+                      else
+                          mirror(even, even + sums, half_views_, tables_.view_modes, views_,
+                                 out + long(f) * tables_.view_modes * views_);
+                  });
         }
 
     private:
         static constexpr int kFields = TableProduct::Fields;
 
-        // Shifted Legendre polynomials satisfy P_k(1 - c) = (-1)^k P_k(c), so even and odd mode sums recombine onto
-        // mirrored node pairs.
-        template <class Field>
-        void evenOdd(const double *table, int rows, int groups, int full, const Field *in, Field *out, int fields)
+        struct Halves
         {
-            const int outputs = groups * rows, evens = (stages_ + 1) / 2, odds = stages_ / 2;
-            double *even_modes = inputs_.data(), *odd_modes = even_modes + long(kFields) * evens;
-            for (int f = 0; f < kFields; ++f)
+            const double *even_table, *odd_table;
+            long step;
+            int evens, odds, outputs;
+        };
+        Halves halvesOf(Product product) const
+        {
+            if (product == Product::Analysis)
             {
-                const Field *modes = in + long(std::min(f, fields - 1)) * stages_;
-                for (int k = 0; k < evens; ++k) even_modes[k * kFields + f] = modes[2 * k];
-                for (int k = 0; k < odds; ++k) odd_modes[k * kFields + f] = modes[2 * k + 1];
+                const double *table = static_cast<const double *>(tables_.analysis);
+                return {table, table + long(half_) * half_, half_, half_, half_, half_};
             }
-            const long stride = outputs;
-            TableProduct::apply(even_modes, evens, table, 2L * outputs, outputs, even_.data(), stride);
-            TableProduct::apply(odd_modes, odds, table + outputs, 2L * outputs, outputs, odd_.data(), stride);
-            for (int f = 0; f < fields; ++f)
-                for (int g = 0; g < groups; ++g)
-                {
-                    const double *e = even_.data() + f * stride + long(g) * rows,
-                                 *o = odd_.data() + f * stride + long(g) * rows;
-                    const double sign = g % 2 ? -1.0 : 1.0;
-                    Field *to = out + (long(f) * groups + g) * full;
-                    for (int i = 0; i < rows; ++i) to[full - 1 - i] = Field(sign * (e[i] - o[i]));
-                    for (int i = 0; i < rows; ++i) to[i] = Field(e[i] + o[i]);
-                }
+            const bool views = product == Product::ViewProjection;
+            const double *table = static_cast<const double *>(views ? tables_.views : tables_.synthesis);
+            const int outputs = views ? tables_.view_modes * half_views_ : half_;
+            return {table, table + outputs, 2L * outputs, (stages_ + 1) / 2, stages_ / 2, outputs};
         }
 
         template <class Field>
-        void analyze(const Field *in, Field *out, int fields)
+        void split(Product product, const Field *field, int f, double *even, double *odd) const
         {
-            const long s = stages_;
-            double *sums = inputs_.data(), *differences = sums + long(kFields) * half_;
-            for (int f = 0; f < kFields; ++f)
-            {
-                const Field *values = in + std::min(f, fields - 1) * s;
+            if (product == Product::Analysis)
                 for (int i = 0; i < half_; ++i)
                 {
-                    const double x = values[i], y = values[s - 1 - i];
-                    sums[i * kFields + f] = x + y;
-                    differences[i * kFields + f] = x - y;
+                    const double x = field[i], y = field[stages_ - 1 - i];
+                    even[i * kFields + f] = x + y;
+                    odd[i * kFields + f] = x - y;
                 }
-            }
-            const double *table = static_cast<const double *>(tables_.analysis);
-            const long stride = half_;
-            TableProduct::apply(sums, half_, table, half_, half_, even_.data(), stride);
-            TableProduct::apply(differences, half_, table + long(half_) * half_, half_, half_, odd_.data(), stride);
-            for (int f = 0; f < fields; ++f)
+            else
             {
-                const double *e = even_.data() + f * stride, *o = odd_.data() + f * stride;
-                for (int k = 0; k < s; ++k) out[f * s + k] = Field(k % 2 ? o[k / 2] : e[k / 2]);
+                for (int k = 0; k < (stages_ + 1) / 2; ++k) even[k * kFields + f] = field[2 * k];
+                for (int k = 0; k < stages_ / 2; ++k) odd[k * kFields + f] = field[2 * k + 1];
+            }
+        }
+        template <class Field>
+        void interleave(const double *even, const double *odd, Field *out) const
+        {
+            for (int k = 0; k < stages_; ++k) out[k] = Field(k % 2 ? odd[k / 2] : even[k / 2]);
+        }
+        // Shifted Legendre polynomials satisfy P_k(1 - c) = (-1)^k P_k(c), so even and odd mode sums recombine onto
+        // mirrored node pairs.
+        template <class Field>
+        void mirror(const double *even, const double *odd, int rows, int groups, int full, Field *out) const
+        {
+            for (int g = 0; g < groups; ++g)
+            {
+                const double *e = even + long(g) * rows, *o = odd + long(g) * rows;
+                const double sign = g % 2 ? -1.0 : 1.0;
+                Field *to = out + long(g) * full;
+                for (int i = 0; i < rows; ++i) to[full - 1 - i] = Field(sign * (e[i] - o[i]));
+                for (int i = 0; i < rows; ++i) to[i] = Field(e[i] + o[i]);
             }
         }
 
         DenseProductTables tables_;
         int stages_, half_, views_, half_views_;
-        std::vector<double> inputs_, even_, odd_;
     };
 } // namespace sre::cpu

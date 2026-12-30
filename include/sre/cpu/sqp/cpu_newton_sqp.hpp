@@ -12,10 +12,14 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <vector>
 
 namespace sre::cpu
 {
+    // Single-problem CPU solves parallelize light phases and chunked temporal scans once 2N * s reaches
+    // kSharedFieldEntries.
+    inline constexpr long kSharedFieldEntries = 1L << 14;
+    inline constexpr int kSharedScanChunk = 16;
+
     // CpuNewtonSqp executes Algorithm 3 in host memory, parallelizing across inter-node views for a single problem and
     // across whole problems for a batch.
     template <class P, int Rho, int Depth, class Step, class LatticeReal = double, class K = double>
@@ -28,10 +32,12 @@ namespace sre::cpu
         CpuNewtonSqp(const NodeGeometry &geometry, const DenseProductTables &tables, int batch,
                      const SqpSettings &settings, const typename P::Data &data, int threads)
             : weights_(geometry.weights), batch_(batch), settings_(settings), data_(data),
-              team_(batch == 1 ? threads : std::min(threads, batch)), tables_(geometry, batch),
+              team_(batch == 1 ? threads : std::min(threads, batch)),
+              shares_light_phases_(batch == 1 && threads > 1 && 2L * N * geometry.stages >= kSharedFieldEntries),
+              transform_(tables),
+              tables_(geometry, batch, shares_light_phases_ ? kSharedScanChunk : geometry.stages + 1),
               arrays_(arraysShape(geometry.stages), batch),
-              control_(SqpControl{historyRows(settings.max_iterations)}, batch), krylov_(krylovShape(), batch),
-              transforms_(batch == 1 ? 1 : team_.size(), RowTransform(tables))
+              control_(SqpControl{historyRows(settings.max_iterations)}, batch), krylov_(krylovShape(), batch)
         {
             requireFgmresTolerance<K>(settings.krylov_tolerance);
             std::fill_n(krylov_.get_arrays().tolerances, batch, K(settings.krylov_tolerance));
@@ -56,13 +62,13 @@ namespace sre::cpu
             std::fill_n(get_results().history, historyEntries(), 0.0);
             if (batch_ == 1)
             {
-                CpuMapping map(transforms_[0], &team_);
+                CpuMapping map(transform_, &team_, shares_light_phases_);
                 return solve(map);
             }
             team_.run(batch_,
-                      [&](int worker, int problem)
+                      [&](int, int problem)
                       {
-                          CpuMapping map(transforms_[worker], nullptr);
+                          CpuMapping map(transform_, nullptr);
                           solve.from(problem)(map);
                       });
         }
@@ -70,10 +76,11 @@ namespace sre::cpu
     private:
         using Arrays = NewtonArrays<N, M, Rho, LatticeReal, K>;
 
-        // Single-chunk temporal scans span the entire horizon sequentially, requiring zero multi-level scan scratch.
         Arrays arraysShape(int stages) const
         {
-            return {{stages}, {stages + 1, 0}, {stages, 0}, {stages}, {settings_.gains ? stages : 0}};
+            const long upper_items = tables_.get_plan().upper_items;
+            return {
+                {stages}, {stages + 1, upper_items}, {stages, upper_items}, {stages}, {settings_.gains ? stages : 0}};
         }
         FgmresArrays<K> krylovShape() const
         {
@@ -91,10 +98,11 @@ namespace sre::cpu
         SqpSettings settings_;
         typename P::Data data_;
         ThreadTeam team_;
+        bool shares_light_phases_;
+        RowTransform transform_;
         HostLatticeTables<LatticeReal, Rho, Depth> tables_;
         HostArrays<Arrays> arrays_;
         HostArrays<SqpControl> control_;
         HostArrays<FgmresArrays<K>> krylov_;
-        std::vector<RowTransform> transforms_;
     };
 } // namespace sre::cpu

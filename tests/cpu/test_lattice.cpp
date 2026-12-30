@@ -27,7 +27,7 @@ namespace sre::cpu
         {
         public:
             Lattice(int stages, int threads)
-                : legendre_(stages, Rho), tables_(legendre_.geometry(), 1), transform_(legendre_.tables()),
+                : legendre_(stages, Rho), tables_(legendre_.geometry(), 1, stages + 1), transform_(legendre_.tables()),
                   team_(threads), arrays_({stages + 1, 0}, 1), scratch_({stages, 0}, 1), map_(transform_, &team_)
             {
             }
