@@ -20,7 +20,7 @@ namespace sre::quadrotor
 {
     // CpuRtiController executes the 1 kHz receding-horizon SQP-RTI tick of Section VIII-B on CPU worker threads,
     // pairing an FP32 lattice preconditioner with FP64 outer collocation arithmetic.
-    template <int Rho, int Depth, class Step>
+    template <int Rho, int Depth>
     class CpuRtiController final : public RtiControl
     {
     public:
@@ -81,6 +81,6 @@ namespace sre::quadrotor
         std::array<double, StateSize> boundary_{};
         PlanWarmStart warm_start_;
         cpu::CpuChartQueries<StateSize, ControlSize> queries_;
-        cpu::CpuNewtonSqp<QuadrotorTracking, Rho, Depth, Step, float> sqp_;
+        cpu::CpuNewtonSqp<QuadrotorTracking, Rho, Depth, float> sqp_;
     };
 } // namespace sre::quadrotor

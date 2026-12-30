@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/lattice/spectral_riccati_lattice.cuh"
 #include "sre/mapping/grid_mapping.cuh"
 #include "sre/runtime/batch_storage.hpp"
@@ -18,7 +17,7 @@ namespace sre
         using test::InertiaProblem;
         constexpr int N = 14;
 
-        template <int Rho, int Depth, class Step>
+        template <int Rho, int Depth>
         std::vector<long long> latticeMorse(const std::vector<InertiaProblem<N>> &problems, int s)
         {
             const test::ReferenceTransform transform(s, Rho);
@@ -29,7 +28,7 @@ namespace sre
             horizons.upload(data.horizons);
             terminal.upload(data.terminal_hessians);
             const int batch = int(problems.size());
-            const SpectralRiccatiLattice<N, Rho, Depth, Step, float> storage(transform.get_geometry(), batch);
+            const SpectralRiccatiLattice<N, Rho, Depth, float> storage(transform.get_geometry(), batch);
             const auto lattice = storage.phases(hamiltonians.data(), horizons.data(), terminal.data(), false);
             GridMapping map(batch, transform);
             for (int repeat = 0; repeat < 2; ++repeat) map.on(nullptr, {}, [&] { lattice.factor(map); });
@@ -46,8 +45,8 @@ namespace sre
             return out;
         }
 
-        template <int Stages, int Rho, int Depth, class Step>
-        void expectScorecardCounts(const char *form)
+        template <int Stages, int Rho, int Depth>
+        void expectScorecardCounts()
         {
             std::vector<InertiaProblem<N>> problems;
             std::vector<int> expected;
@@ -67,8 +66,8 @@ namespace sre
                     expected.push_back(test::collocatedMorse(problems.back(), rule));
                 }
             }
-            const std::vector<long long> lattice = latticeMorse<Rho, Depth, Step>(problems, Stages);
-            std::printf("(%d, %d, %d) %s:", Stages, Rho, Depth, form);
+            const std::vector<long long> lattice = latticeMorse<Rho, Depth>(problems, Stages);
+            std::printf("(%d, %d, %d):", Stages, Rho, Depth);
             for (std::size_t b = 0; b < problems.size(); ++b)
             {
                 std::printf(" %lld/%d", lattice[b], expected[b]);
@@ -77,16 +76,7 @@ namespace sre
             std::printf(" (lattice/expected)\n");
         }
 
-        TEST(LatticeInertiaScorecard, DeepViewsAtFourteenStages)
-        {
-            expectScorecardCounts<14, 6, 128, ResolventStep>("resolvent");
-            expectScorecardCounts<14, 6, 128, RiccatiKalmanStep>("Riccati-Kalman");
-        }
-
-        TEST(LatticeInertiaScorecard, ShallowViewsAtTwoHundredFortyStages)
-        {
-            expectScorecardCounts<240, 2, 2, ResolventStep>("resolvent");
-            expectScorecardCounts<240, 2, 2, RiccatiKalmanStep>("Riccati-Kalman");
-        }
+        TEST(LatticeInertiaScorecard, DeepViewsAtFourteenStages) { expectScorecardCounts<14, 6, 128>(); }
+        TEST(LatticeInertiaScorecard, ShallowViewsAtTwoHundredFortyStages) { expectScorecardCounts<240, 2, 2>(); }
     } // namespace
 } // namespace sre

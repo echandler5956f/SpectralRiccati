@@ -18,10 +18,10 @@
 
 namespace sre
 {
-    template <int N, int Rho, int Depth, class Step, class LatticeReal, class K>
+    template <int N, int Rho, int Depth, class LatticeReal, class K>
     struct StepOperators
     {
-        LatticePhases<N, Rho, Depth, Step, LatticeReal, K> lattice;
+        LatticePhases<N, Rho, Depth, LatticeReal, K> lattice;
         CollocationOperator<N, K> collocation;
 
         SRE_MAPPED
@@ -75,22 +75,21 @@ namespace sre
 
     // NewtonStep runs one outer iteration of Algorithm 3 and reduces to Zero-Krylov SQP in Corollary 1 at zero Krylov
     // steps.
-    template <IsOptimalControlProblem P, int Rho, int Depth, class Step, class LatticeReal, class K>
+    template <IsOptimalControlProblem P, int Rho, int Depth, class LatticeReal, class K>
     struct NewtonStep
     {
         static constexpr int N = P::State, M = P::Control, Pair = 2 * N;
         static constexpr int W = TeamWidthFor<N, double>;
         static constexpr int Terms = SqpArrays<N, M, K>::NodeTerms;
         // Block-fused solves use 16 warps for scalar node teams or 8 warps to leave registers for warp-wide view
-        // chains. Block-wide view chains set TeamLanes to zero and run through grid-level phase launches.
-        static constexpr int TeamLanes = Team<LatticePhases<N, Rho, Depth, Step, LatticeReal, K>::CondenseWidth>::Block
-                                             ? 0
+        // condensation. Block-wide view condensation sets TeamLanes to zero and runs through grid-level phase launches.
+        static constexpr int TeamLanes = Team<LatticePhases<N, Rho, Depth, LatticeReal, K>::CondenseWidth>::Block ? 0
                                          : W == 1 ? kBlockTeamLanes
                                                   : kBlockTeamLanes / 2;
 
         typename P::Data data;
         SqpState<N, M, K> state;
-        LatticePhases<N, Rho, Depth, Step, LatticeReal, K> lattice;
+        LatticePhases<N, Rho, Depth, LatticeReal, K> lattice;
         CollocationOperator<N, K> collocation;
         Fgmres<K> fgmres;
 
@@ -109,6 +108,7 @@ namespace sre
             map.branch(active, [&] { advance(map); });
         }
 
+        // Algorithm 3 (lines 1-2) linearizes dynamics and costs at the current polynomial and accumulates KKT norms.
         SRE_MAPPED
         template <IsMapping Map>
         SRE_HD void evaluate(Map &map) const
@@ -145,6 +145,7 @@ namespace sre
             recover(map);
             searchAndAccept(map);
         }
+        // Algorithm 3 (line 3) eliminates controls, factors the lattice T, and shifts curvature until Morse index is 0.
         SRE_MAPPED
         template <IsMapping Map, class Condition>
         SRE_HD void factorAtShift(Map &map, const Condition &shifting) const
@@ -153,6 +154,7 @@ namespace sre
             lattice.factor(map);
             map.control(ShiftDecision<N, M, K>{state, lattice.a.morse_indices}, shifting);
         }
+        // Algorithm 3 (line 4) forms the collocation right-hand side (51) and solves with right-preconditioned FGMRES.
         SRE_MAPPED
         template <IsMapping Map>
         SRE_HD void solve(Map &map) const
@@ -160,10 +162,11 @@ namespace sre
             const SqpArrays<N, M, K> &a = state.a;
             collocation.rightHandSide(map, a.forcing.data, a.anchors.data, a.rhs.data);
             map.control(SolveTolerance<N, M, K>{state, fgmres.a.tolerances});
-            fgmres.solve(map, StepOperators<N, Rho, Depth, Step, LatticeReal, K>{lattice, collocation}, a.rhs.data,
+            fgmres.solve(map, StepOperators<N, Rho, Depth, LatticeReal, K>{lattice, collocation}, a.rhs.data,
                          a.solution.data);
             map.control(RecordKrylov<N, M, K>{state, fgmres.a.iterations, fgmres.a.converged});
         }
+        // Algorithm 3 (line 5) integrates phase-space increments (36) and recovers nodal control steps (37).
         SRE_MAPPED
         template <IsMapping Map>
         SRE_HD void recover(Map &map) const
@@ -175,6 +178,7 @@ namespace sre
             map.template items<W>(1, TerminalStep<N, M, K>{state});
             sumNodeTerms<2>(map, a.stages, StepNodes<N, M, K>{state}, a.partials, a.step_sums);
         }
+        // Algorithm 3 (line 5) runs filter backtracking line search and updates the primal-dual iterate.
         SRE_MAPPED
         template <IsMapping Map>
         SRE_HD void searchAndAccept(Map &map) const

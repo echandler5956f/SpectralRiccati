@@ -1,4 +1,4 @@
-#include "sre/chain/chain_solve.cuh"
+#include "sre/riccati/spectral_riccati_solve.cuh"
 
 #include "../support/modal_kkt.hpp"
 
@@ -64,23 +64,24 @@ namespace sre
             Eigen::VectorXd value_gradient;
         };
 
-        template <class Step>
-        SubproblemSolution solveWithChain(const test::ConstantProblem &p)
+        template <template <int, class, int> class Step>
+        SubproblemSolution solveSubproblem(const test::ConstantProblem &p)
         {
             constexpr int P = 2 * N;
             using Dense = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
             const Eigen::MatrixXd r_inverse = p.r.inverse();
-            Dense h(3 * N, N);
-            h << p.a, p.b * r_inverse * p.b.transpose(), p.q;
+            Dense h(P, P);
+            h << -p.b * r_inverse * p.b.transpose(), -p.a, -p.a.transpose(), p.q;
             const Dense q_f = p.terminal_hessian;
             const Team<1> team{0};
             TeamArena<1> arena{nullptr};
-            typename Step::template Work<double, N, 1> work(arena);
-            std::vector<double> effective(std::size_t(p.s) * HamiltonianSize<N>), return_paths(effective.size());
+            Step<N, double, 1> step(arena);
+            std::vector<double> effective(std::size_t(p.s) * P * P), return_paths(effective.size());
             Dense value_hessian(N, N);
-            const ChainProblem<double> problem{p.s, p.tau, h.data(), q_f.data()};
-            const ChainFactors<double, N> factors{effective.data(), return_paths.data(), value_hessian.data()};
-            factorChain<Step, N>(team, problem, work, factors);
+            const SpectralRiccatiProblem<double> problem{p.s, p.tau, h.data(), q_f.data()};
+            const SpectralRiccatiFactors<double, N> factors{effective.data(), return_paths.data(),
+                                                            value_hessian.data()};
+            factorSpectralRiccati<N>(team, problem, step, factors);
             valueHessian<N>(team, problem, factors);
 
             Dense forcing(p.s, P), scratch(p.s, P), rates(p.s, P), states(p.s, P);
@@ -91,10 +92,11 @@ namespace sre
             }
             const Eigen::VectorXd initial_state = p.initial_state, terminal_gradient = p.terminal_gradient;
             Eigen::VectorXd gradient(N);
-            const ChainRightHandSide<double, N> right_hand_side{initial_state.data(), terminal_gradient.data(),
-                                                                forcing.data()};
-            const ChainSolution<double, N> solution{rates.data(), states.data(), gradient.data(), scratch.data()};
-            solveChain<N>(team, problem, factors, right_hand_side, solution);
+            const SpectralRiccatiRightHandSide<double, N> right_hand_side{initial_state.data(),
+                                                                          terminal_gradient.data(), forcing.data()};
+            const SpectralRiccatiSolution<double, N> solution{rates.data(), states.data(), gradient.data(),
+                                                              scratch.data()};
+            solveSpectralRiccati<N>(team, problem, factors, right_hand_side, solution);
 
             SubproblemSolution out;
             out.states = states.leftCols(N).transpose();
@@ -134,7 +136,7 @@ namespace sre
             return (a - b).norm() / std::max(1.0, b.norm());
         }
 
-        template <class Step>
+        template <template <int, class, int> class Step>
         void expectAgreesWithKkt(Curvature curvature)
         {
             std::mt19937 generator(11);
@@ -143,40 +145,40 @@ namespace sre
                 {
                     const test::ConstantProblem p = randomProblem(s, tau, curvature, generator);
                     const test::ModalSolution reference = test::solveModalKkt(p);
-                    const SubproblemSolution chain = solveWithChain<Step>(p);
-                    EXPECT_LT(relativeError(chain.states, reference.states), kSolutionTolerance) << "s " << s;
-                    EXPECT_LT(relativeError(chain.controls, reference.controls), kSolutionTolerance) << "s " << s;
+                    const SubproblemSolution recursion = solveSubproblem<Step>(p);
+                    EXPECT_LT(relativeError(recursion.states, reference.states), kSolutionTolerance) << "s " << s;
+                    EXPECT_LT(relativeError(recursion.controls, reference.controls), kSolutionTolerance) << "s " << s;
 
                     Eigen::MatrixXd hessian;
                     Eigen::VectorXd gradient;
                     test::ConstantProblem centered = p;
                     valueDerivatives(centered, hessian, gradient);
-                    EXPECT_LT(relativeError(chain.value_hessian, hessian), kSolutionTolerance) << "s " << s;
+                    EXPECT_LT(relativeError(recursion.value_hessian, hessian), kSolutionTolerance) << "s " << s;
                 }
         }
     } // namespace
 
-    TEST(SpectralRiccatiChain, ResolventFormSolvesDefiniteSubproblems)
+    TEST(SpectralRiccatiSolve, ResolventFormSolvesDefiniteSubproblems)
     {
         expectAgreesWithKkt<ResolventStep>(Curvature::Definite);
     }
-    TEST(SpectralRiccatiChain, ResolventFormSolvesIndefiniteSubproblems)
+    TEST(SpectralRiccatiSolve, ResolventFormSolvesIndefiniteSubproblems)
     {
         expectAgreesWithKkt<ResolventStep>(Curvature::Indefinite);
     }
-    TEST(SpectralRiccatiChain, ResolventFormSolvesSingularCurvature)
+    TEST(SpectralRiccatiSolve, ResolventFormSolvesSingularCurvature)
     {
         expectAgreesWithKkt<ResolventStep>(Curvature::Singular);
     }
-    TEST(SpectralRiccatiChain, RiccatiKalmanFormSolvesDefiniteSubproblems)
+    TEST(SpectralRiccatiSolve, RiccatiKalmanFormSolvesDefiniteSubproblems)
     {
         expectAgreesWithKkt<RiccatiKalmanStep>(Curvature::Definite);
     }
-    TEST(SpectralRiccatiChain, RiccatiKalmanFormSolvesIndefiniteSubproblems)
+    TEST(SpectralRiccatiSolve, RiccatiKalmanFormSolvesIndefiniteSubproblems)
     {
         expectAgreesWithKkt<RiccatiKalmanStep>(Curvature::Indefinite);
     }
-    TEST(SpectralRiccatiChain, RiccatiKalmanFormSolvesSingularCurvature)
+    TEST(SpectralRiccatiSolve, RiccatiKalmanFormSolvesSingularCurvature)
     {
         expectAgreesWithKkt<RiccatiKalmanStep>(Curvature::Singular);
     }

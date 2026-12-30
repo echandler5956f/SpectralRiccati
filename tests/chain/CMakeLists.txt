@@ -1,2 +1,0 @@
-sre_add_test(test_spectral_riccati_chain test_spectral_riccati_chain.cu)
-sre_add_test(test_block_steps test_block_steps.cu)

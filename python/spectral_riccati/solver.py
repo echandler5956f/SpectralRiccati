@@ -16,14 +16,18 @@ class Solver:
     First instantiation compiles the solver via NVRTC on the GPU or the system C++20 compiler on the CPU and caches the
     binary on disk. The Python runtime interface supports up to 32 states, while C++ NewtonSqp and CpuNewtonSqp accept
     arbitrary compile-time dimensions. On the CPU, worker threads parallelize across inter-node views of a single solve
-    or across batch members on grids up to 2,048 stages. Keyword arguments configure C++ SqpSettings, while options
-    configures Algorithm 2's view_modes (rho), view_depth (s_j), chain_step, lattice_real, krylov_real, and
-    fused_batches.
+    or across batch members on grids up to 2,048 stages.
 
-    Subscripting solver[name] reads or writes solver buffers under their C++ field names with leading batch axis and
-    trailing stage axis. Calling on_device(name) returns a zero-copy NumPy view on the CPU or a DLPack tensor on the GPU
-    for CuPy, JAX, or PyTorch. Each run integrates states and costates from rates, controls, costate_rates, and
-    terminal_costates.
+    The options dictionary sets compile-time lattice parameters, defaulting to view_modes=2 (rho), view_depth=16 (s_j),
+    lattice_real="double", krylov_real="double", and fused_batches=True. On the GPU, (lattice_real, krylov_real) can be
+    ("double", "double"), ("DoubleFloat", "double"), ("float", "double"), or ("float", "float"), while the CPU backend
+    accepts "double" or "float" for each. Extra keyword arguments set C++ SqpSettings fields, and passing
+    krylov_max_iterations=0 runs the single-sweep Zero-Krylov SQP method of Corollary 1.
+
+    Subscripting solver[name] reads or writes buffers by their C++ field names (listed with shapes and dtypes in
+    solver.fields), with a leading batch axis and trailing stage axis. Calling on_device(name) returns a zero-copy NumPy
+    view on the CPU or a DLPack tensor on the GPU for CuPy, JAX, or PyTorch. Each run integrates states and costates
+    from rates, controls, costate_rates, and terminal_costates.
     """
 
     def __init__(self, problem, stages, batch=1, options=None, device="gpu", threads=1, **settings):

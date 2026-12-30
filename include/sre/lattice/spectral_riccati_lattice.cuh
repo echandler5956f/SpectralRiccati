@@ -10,11 +10,13 @@
 
 namespace sre
 {
-    template <int N, int Rho, int Depth, class Step, class Real = double, class KrylovReal = double>
+    // SpectralRiccatiLattice owns the precomputed view tables and batched device buffers of Algorithm 2, while
+    // phases() binds the current SQP step's nodal Hamiltonians and terminal Hessians into LatticePhases.
+    template <int N, int Rho, int Depth, class Real = double, class KrylovReal = double>
     class SpectralRiccatiLattice
     {
     public:
-        using Phases = LatticePhases<N, Rho, Depth, Step, Real, KrylovReal>;
+        using Phases = LatticePhases<N, Rho, Depth, Real, KrylovReal>;
         using Field = FieldReal<Real>;
 
         SpectralRiccatiLattice(const NodeGeometry &geometry, int batch)

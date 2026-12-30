@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/gains/chart_queries.cuh"
 #include "sre/gains/rational_chart.cuh"
 #include "sre/lattice/spectral_riccati_lattice.cuh"
@@ -59,7 +58,7 @@ namespace sre
             hamiltonians.upload(data.hamiltonians);
             horizons.upload(data.horizons);
             terminal.upload(data.terminal_hessians);
-            const SpectralRiccatiLattice<N, 2, 8, ResolventStep> storage(transform.get_geometry(), 1);
+            const SpectralRiccatiLattice<N, 2, 8> storage(transform.get_geometry(), 1);
             const auto lattice = storage.phases(hamiltonians.data(), horizons.data(), terminal.data(), true);
             GridMapping map(1, transform);
             map.on(nullptr, {}, [&] { lattice.factor(map); });

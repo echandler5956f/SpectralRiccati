@@ -8,11 +8,14 @@
 
 namespace sre
 {
-    template <IsOptimalControlProblem P, int Rho, int Depth, class Step, class LatticeReal, class K>
+    // NewtonSolve runs the outer loop of Algorithm 3. It integrates initial rates into consistent states (and costates
+    // when requested), steps active problems through NewtonStep, and updates the rational gain chart (49) after each
+    // accepted step.
+    template <IsOptimalControlProblem P, int Rho, int Depth, class LatticeReal, class K>
     struct NewtonSolve
     {
         static constexpr int N = P::State, M = P::Control;
-        using Iteration = NewtonStep<P, Rho, Depth, Step, LatticeReal, K>;
+        using Iteration = NewtonStep<P, Rho, Depth, LatticeReal, K>;
         static constexpr int TeamLanes = Iteration::TeamLanes;
 
         Iteration step;
@@ -51,8 +54,8 @@ namespace sre
         }
     };
 
-    template <IsOptimalControlProblem P, int Depth, class Step, int Rho, class LatticeReal, class K>
-    SRE_HD NewtonSolve<P, Rho, Depth, Step, LatticeReal, K>
+    template <IsOptimalControlProblem P, int Depth, int Rho, class LatticeReal, class K>
+    SRE_HD NewtonSolve<P, Rho, Depth, LatticeReal, K>
     newtonSolve(const typename P::Data &data, const SqpState<P::State, P::Control, K> &state,
                 const LatticeTables<LatticeReal> &tables,
                 const NewtonArrays<P::State, P::Control, Rho, LatticeReal, K> &arrays, const Fgmres<K> &krylov)

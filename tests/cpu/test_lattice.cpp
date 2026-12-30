@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/collocation/collocation_operator.cuh"
 #include "sre/cpu/mapping/cpu_mapping.hpp"
 #include "sre/cpu/runtime/floating_point_scopes.hpp"
@@ -22,7 +21,7 @@ namespace sre::cpu
 
     namespace
     {
-        template <int N, int Rho, int Depth, class Step, class Real>
+        template <int N, int Rho, int Depth, class Real>
         class Lattice
         {
         public:
@@ -67,7 +66,7 @@ namespace sre::cpu
             }
 
         private:
-            LatticePhases<N, Rho, Depth, Step, Real, double> phases() const
+            LatticePhases<N, Rho, Depth, Real, double> phases() const
             {
                 return {tables_.tables(),
                         arrays_.get_arrays(),
@@ -99,31 +98,26 @@ namespace sre::cpu
             return residual;
         }
 
-        template <int N, int Rho, int Depth, class Step, class Real = double>
+        template <int N, int Rho, int Depth, class Real = double>
         double sweepResidual(int stages, double variation, int modes)
         {
-            Lattice<N, Rho, Depth, Step, Real> lattice(stages, 1);
+            Lattice<N, Rho, Depth, Real> lattice(stages, 1);
             lattice.factor(test::LtvProblem<N>(3, 2.0, variation));
             double left;
             lattice.sweep(polynomialResidual<N>(stages, modes), left);
             return left;
         }
 
-        template <class Step>
-        void expectSweepSolvesCollocation()
+        TEST(CpuLattice, SweepSolvesCollocation)
         {
             // One mode per view represents constant data and forcing exactly.
-            EXPECT_LT((sweepResidual<1, 1, 12, Step>(32, 0.0, 1)), 1e-12);
-            EXPECT_LT((sweepResidual<4, 1, 12, Step>(32, 0.0, 1)), 1e-12);
-            EXPECT_LT((sweepResidual<14, 1, 12, Step, float>(32, 0.0, 1)), 1e-5);
-            const double coarse = sweepResidual<5, 2, 8, Step>(32, 0.5, 4),
-                         fine = sweepResidual<5, 2, 8, Step>(64, 0.5, 4);
+            EXPECT_LT((sweepResidual<1, 1, 12>(32, 0.0, 1)), 1e-12);
+            EXPECT_LT((sweepResidual<4, 1, 12>(32, 0.0, 1)), 1e-12);
+            EXPECT_LT((sweepResidual<14, 1, 12, float>(32, 0.0, 1)), 1e-5);
+            const double coarse = sweepResidual<5, 2, 8>(32, 0.5, 4), fine = sweepResidual<5, 2, 8>(64, 0.5, 4);
             EXPECT_LT(coarse, 1e-3);
             EXPECT_GT(coarse / fine, 0.8 * 16);
         }
-
-        TEST(CpuLattice, RiccatiKalmanSweepSolvesCollocation) { expectSweepSolvesCollocation<RiccatiKalmanStep>(); }
-        TEST(CpuLattice, ResolventSweepSolvesCollocation) { expectSweepSolvesCollocation<ResolventStep>(); }
 
         TEST(CpuLattice, ThreadsKeepEveryDigit)
         {
@@ -132,7 +126,7 @@ namespace sre::cpu
             std::vector<double> rates[2];
             for (int parallel = 0; parallel < 2; ++parallel)
             {
-                Lattice<N, 2, 16, RiccatiKalmanStep, float> lattice(kStages, parallel ? 4 : 1);
+                Lattice<N, 2, 16, float> lattice(kStages, parallel ? 4 : 1);
                 double left;
                 lattice.factor(test::LtvProblem<N>(3, 4.0, 0.5));
                 rates[parallel] = lattice.sweep(residual, left);
@@ -140,22 +134,22 @@ namespace sre::cpu
             EXPECT_EQ(rates[1], rates[0]);
         }
 
-        template <int N, class Step, class Real>
+        template <int N, class Real>
         void expectCollocatedMorseIndex()
         {
             constexpr int kStages = 64;
             const test::ReferenceRule rule = test::referenceRule(kStages);
-            Lattice<N, 2, 2, Step, Real> lattice(kStages, 2);
+            Lattice<N, 2, 2, Real> lattice(kStages, 2);
             for (const test::InertiaProblem<N> &problem : test::mixedInertiaProblems<N>())
                 EXPECT_EQ(lattice.factor(problem), test::collocatedMorse(problem, rule));
         }
 
         TEST(CpuLattice, CountsTheCollocatedMorseIndex)
         {
-            expectCollocatedMorseIndex<1, RiccatiKalmanStep, double>();
-            expectCollocatedMorseIndex<2, ResolventStep, float>();
-            expectCollocatedMorseIndex<6, RiccatiKalmanStep, float>();
-            expectCollocatedMorseIndex<6, ResolventStep, double>();
+            expectCollocatedMorseIndex<1, double>();
+            expectCollocatedMorseIndex<2, float>();
+            expectCollocatedMorseIndex<6, float>();
+            expectCollocatedMorseIndex<6, double>();
         }
     } // namespace
 } // namespace sre::cpu

@@ -28,7 +28,7 @@ namespace sre::quadrotor
 
         std::unique_ptr<RtiControl> makeController(const Constants &c, int stages, const FourierWindow &window)
         {
-            return makeRtiController(2, 16, ChainForm::Resolvent, c, flightSettings(stages), window);
+            return makeRtiController(2, 16, c, flightSettings(stages), window);
         }
 
         void flyTick(const Constants &c, const FeedbackPolicy &policy, double t0, std::array<double, StateSize> &x)

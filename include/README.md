@@ -70,7 +70,7 @@ const GaussLegendreRule rule(stages);
 const auto transform = makeLegendreTransform(rule, /* rho */ 2);
 const NodeGeometry geometry{stages, rule.get_nodes(), rule.get_complements(), rule.get_weights(),
                             rule.get_view_widths()};
-NewtonSqp<MyProblem, /* rho */ 2, /* s_j */ 16, ResolventStep> sqp(geometry, *transform, /* batch */ 1, settings, data);
+NewtonSqp<MyProblem, /* rho */ 2, /* s_j */ 16> sqp(geometry, *transform, /* batch */ 1, settings, data);
 // Upload the initial guess into sqp.get_storage(), then run the captured graph.
 sqp.run(stream);
 ```
@@ -84,7 +84,7 @@ of worker threads.
 
 ```cpp
 const HostLegendre legendre(stages, /* rho */ 2);
-cpu::CpuNewtonSqp<MyProblem, 2, 16, RiccatiKalmanStep, /* lattice */ float> sqp(
+cpu::CpuNewtonSqp<MyProblem, 2, 16, /* lattice */ float> sqp(
     legendre.geometry(), legendre.tables(), /* batch */ 1, settings, data, /* threads */ 4);
 sqp.run();
 ```
@@ -110,9 +110,9 @@ Newton–Krylov SQP.
 |---|---|
 | Legendre integration matrix (8) and Jacobi matrix (41) | [`include/sre/legendre/legendre_constants.hpp`](sre/legendre/legendre_constants.hpp) |
 | Dense and fast W-transforms and local view projection | [`include/sre/legendre/legendre_transform.hpp`](sre/legendre/legendre_transform.hpp), [`src/legendre/`](../src/legendre) |
-| Spectral Riccati Equations (22) and Hamiltonian resolvent (26) | [`include/sre/chain/chain_steps.cuh`](sre/chain/chain_steps.cuh), [`include/sre/team/team_riccati_kalman.cuh`](sre/team/team_riccati_kalman.cuh) |
-| Algorithm 1, the Spectral Riccati Recursion | [`include/sre/chain/chain_solve.cuh`](sre/chain/chain_solve.cuh) |
-| Folding banded time variation across degrees (42)–(45) | [`include/sre/banded/banded_view_chain.cuh`](sre/banded/banded_view_chain.cuh) |
+| Spectral Riccati Equations (22) and Hamiltonian resolvent (26) | [`include/sre/riccati/spectral_riccati.cuh`](sre/riccati/spectral_riccati.cuh), [`include/sre/riccati/return_path.cuh`](sre/riccati/return_path.cuh) |
+| Algorithm 1, the Spectral Riccati Recursion | [`include/sre/riccati/spectral_riccati_solve.cuh`](sre/riccati/spectral_riccati_solve.cuh) |
+| Folding banded time variation across degrees (42)–(45) | [`include/sre/banded/banded_spectral_riccati.cuh`](sre/banded/banded_spectral_riccati.cuh), [`include/sre/banded/cross_elimination.cuh`](sre/banded/cross_elimination.cuh) |
 | Local view projections (46) | [`include/sre/lattice/view_stencil.cuh`](sre/lattice/view_stencil.cuh), [`include/sre/lattice/view_fields.cuh`](sre/lattice/view_fields.cuh) |
 | Opposing Riccati and Kalman recursions in time (48) | [`include/sre/lattice/scan_policies.cuh`](sre/lattice/scan_policies.cuh), [`include/sre/scan/`](sre/scan) |
 | Per-residual affine scans (Algorithm 2, lines 8–12) | [`include/sre/lattice/affine_sweep.cuh`](sre/lattice/affine_sweep.cuh) |

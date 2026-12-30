@@ -1,7 +1,7 @@
 #include "sre/cpu/team/vector_fields.hpp"
 #include "sre/cpu/team/vector_team.hpp"
 
-#include "banded/view_fold_checks.hpp"
+#include "banded/banded_spectral_riccati_checks.hpp"
 
 #include <gtest/gtest.h>
 

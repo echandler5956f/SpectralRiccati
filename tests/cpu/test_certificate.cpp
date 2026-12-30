@@ -2,7 +2,7 @@
 #include "sre/banded/depth_certificate.cuh"
 #include "sre/cpu/team/vector_norms.hpp"
 
-#include "banded/view_fold_checks.hpp"
+#include "banded/banded_spectral_riccati_checks.hpp"
 
 #include <gtest/gtest.h>
 
@@ -43,7 +43,7 @@ namespace sre
             {
                 const double stiffness = std::pow(10.0, -4 + 5.0 * trial / kTrials);
                 test::BandedView v = test::makeBandedView(N, Rho, stiffness, test::Curvature::Indefinite, trial);
-                // Skew state-to-costate scaling by 300x so an unbalanced Frobenius norm overestimates the spectral
+                // Skewing state-to-costate scaling by 300x makes an unbalanced Frobenius norm overestimate the spectral
                 // radius by two orders of magnitude.
                 for (test::Dense &h : v.modes) h.topRightCorner(N, N) *= 300, h.bottomLeftCorner(N, N) /= 300;
                 const int expected = certifiedCandidate<Real, N, Rho, Depth, 1>(v, bounds),

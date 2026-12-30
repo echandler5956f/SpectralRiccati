@@ -6,10 +6,9 @@ from spectral_riccati import cpu
 from problems import LinearQuadratic, pendulums
 
 
-@pytest.mark.parametrize("chain_step", ["ResolventStep", "RiccatiKalmanStep"])
-def test_threads_keep_every_digit(chain_step):
-    solutions = [sre.solve(pendulums(3), [0.3] * 3 + [0.1] * 3, 5.0, 40, options={"chain_step": chain_step},
-                           device="cpu", threads=threads) for threads in (1, 4)]
+def test_threads_keep_every_digit():
+    solutions = [sre.solve(pendulums(3), [0.3] * 3 + [0.1] * 3, 5.0, 40, device="cpu",
+                           threads=threads) for threads in (1, 4)]
     np.testing.assert_array_equal(*(solution.u for solution in solutions))
     np.testing.assert_array_equal(*(solution.chart for solution in solutions))
 

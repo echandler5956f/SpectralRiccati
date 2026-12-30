@@ -18,7 +18,6 @@ FLAGS = ("-std=c++20", "-O3", "-DNDEBUG", "-march=native", "-fno-math-errno", "-
          "-fvisibility=hidden", "-w")
 # Prevent GCC from lowering fixed small row copies into rep movsb or library calls.
 GCC_FLAGS = ("-fno-tree-loop-distribute-patterns",)
-CHAIN_STEPS = ("ResolventStep", "RiccatiKalmanStep")
 REALS = ("double", "float")
 
 
@@ -29,15 +28,13 @@ def make_solver(problem, sizes, options, settings, threads):
 
 def program(problem, options):
     """Emit the translation unit exporting one problem's specialized CpuNewtonSqp instantiation."""
-    if options.chain_step not in CHAIN_STEPS:
-        raise ValueError(f"chain_step must be one of {', '.join(CHAIN_STEPS)}, got {options.chain_step!r}")
     if options.lattice_real not in REALS or options.krylov_real not in REALS:
         raise ValueError(f"CPU lattice_real and krylov_real must be 'double' or 'float', got "
                          f"{options.lattice_real!r} and {options.krylov_real!r}")
     declaration, definition = problem.source
     return (f'#include "sre/cpu/program/solver_program.hpp"\n{declaration}{definition}\n'
             f"SRE_EXPORT_CPU_SOLVER(sre::Problem, {options.view_modes}, {options.view_depth}, "
-            f"sre::{options.chain_step}, {options.lattice_real}, {options.krylov_real})\n")
+            f"{options.lattice_real}, {options.krylov_real})\n")
 
 
 @lru_cache(maxsize=None)

@@ -3,11 +3,11 @@
 
 namespace sre::quadrotor
 {
-    std::unique_ptr<RtiControl> makeRtiController(int rho, int depth, ChainForm form, const Constants &constants,
+    std::unique_ptr<RtiControl> makeRtiController(int rho, int depth, const Constants &constants,
                                                   const ControllerSettings &settings, const WindowReference &reference)
     {
         return makeCompiledController(
-            rho, depth, form, [&]<int Rho, int Depth, class Step>()
-            { return std::make_unique<RtiController<Rho, Depth, Step>>(constants, settings, reference); });
+            rho, depth, [&]<int Rho, int Depth>()
+            { return std::make_unique<RtiController<Rho, Depth>>(constants, settings, reference); });
     }
 } // namespace sre::quadrotor

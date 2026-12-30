@@ -22,8 +22,7 @@ namespace sre
     // active members. Capturing the pipeline once executes a complete batched solve in a single CUDA Graph launch.
     // Setting Batched to false skips instantiating the block-fused kernel in single-problem binaries, cutting compile
     // time sharply.
-    template <class P, int Rho, int Depth, class Step, class LatticeReal = double, class K = double,
-              bool Batched = true>
+    template <class P, int Rho, int Depth, class LatticeReal = double, class K = double, bool Batched = true>
     class NewtonSqp
     {
     public:
@@ -61,7 +60,7 @@ namespace sre
             const NewtonArrays<N, M, Rho, LatticeReal, K> arrays{
                 get_storage(), lattice_.get_arrays(), lattice_.get_scratch(), collocation_scratch_.get_arrays(),
                 chart_ ? chart_->get_arrays() : ChartArrays<N, M>{}};
-            const auto solve = newtonSolve<P, Depth, Step>(data_, state, lattice_.tables(), arrays, krylov_);
+            const auto solve = newtonSolve<P, Depth>(data_, state, lattice_.tables(), arrays, krylov_);
             SRE_CUDA(cudaMemsetAsync(get_results().history, 0, historyEntries() * sizeof(double), stream));
             map_.on(stream, {},
                     [&]
@@ -86,7 +85,7 @@ namespace sre
         BatchStorage<SqpArrays<N, M, K>> arrays_;
         BatchStorage<SqpControl> control_;
         BatchStorage<CollocationScratch<N, K>> collocation_scratch_;
-        SpectralRiccatiLattice<N, Rho, Depth, Step, LatticeReal, K> lattice_;
+        SpectralRiccatiLattice<N, Rho, Depth, LatticeReal, K> lattice_;
         FgmresStorage<K> fgmres_;
         Fgmres<K> krylov_;
         std::unique_ptr<RationalChart<N, M>> chart_;

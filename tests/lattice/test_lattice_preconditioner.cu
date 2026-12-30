@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/collocation/collocation_operator.cuh"
 #include "sre/lattice/spectral_riccati_lattice.cuh"
 #include "sre/mapping/grid_mapping.cuh"
@@ -24,7 +23,7 @@ namespace sre
             return std::sqrt(sum);
         }
 
-        template <int N, int Rho, int Depth, class Step, class Real = double>
+        template <int N, int Rho, int Depth, class Real = double>
         double firstSweepResidual(int s, double variation, double horizon, bool filter = false)
         {
             constexpr int Pair = 2 * N;
@@ -44,7 +43,7 @@ namespace sre
             const BatchStorage<CollocationScratch<N>> scratch(CollocationScratch<N>{s}, batch);
             const CollocationOperator<N> collocation{s, hamiltonians.data(), horizons.data(), terminal.data(),
                                                      scratch.get_arrays()};
-            const SpectralRiccatiLattice<N, Rho, Depth, Step, Real> storage(transform.get_geometry(), batch);
+            const SpectralRiccatiLattice<N, Rho, Depth, Real> storage(transform.get_geometry(), batch);
             const auto lattice = storage.phases(hamiltonians.data(), horizons.data(), terminal.data(), filter);
             const std::size_t count = std::size_t(batch) * Pair * s;
             DeviceBuffer<double> rhs(count), rates(count), image(count), overwritten(count);
@@ -75,7 +74,7 @@ namespace sre
 
     TEST(LatticePreconditioner, ConstantDataFirstSweepIsExactWithDeepViews)
     {
-        const double residual = firstSweepResidual<4, 1, 12, ResolventStep>(32, 0.0, 2.0);
+        const double residual = firstSweepResidual<4, 1, 12>(32, 0.0, 2.0);
         std::printf("constant data, s = 32, s_j = 12: %.3e\n", residual);
         EXPECT_LT(residual, 1e-12);
     }
@@ -85,7 +84,7 @@ namespace sre
         constexpr double kSingleFloor = 1e-5;
         for (int s : {32, 128})
         {
-            const double r = firstSweepResidual<4, 2, 8, ResolventStep, float>(s, 0.5, 2.0);
+            const double r = firstSweepResidual<4, 2, 8, float>(s, 0.5, 2.0);
             std::printf("float lattice, s = %d, rho 2: %.3e\n", s, r);
             EXPECT_LT(r, kSingleFloor);
         }
@@ -96,8 +95,8 @@ namespace sre
     TEST(LatticePreconditioner, BlockTeamsKeepTheSinglePrecisionFloor)
     {
         constexpr double kSingleFloor = 1e-5;
-        const double r = firstSweepResidual<36, 2, 8, ResolventStep, float>(64, 0.5, 2.0, true);
-        const double d = firstSweepResidual<36, 2, 8, ResolventStep>(64, 0.5, 2.0, true);
+        const double r = firstSweepResidual<36, 2, 8, float>(64, 0.5, 2.0, true);
+        const double d = firstSweepResidual<36, 2, 8>(64, 0.5, 2.0, true);
         std::printf("36 states, s = 64: float %.3e, FP64 %.3e\n", r, d);
         EXPECT_LT(std::abs(r - d), kSingleFloor);
     }
@@ -109,9 +108,9 @@ namespace sre
         constexpr double kDoubleFloatFloor = 1e-14;
         for (int s : {32, 512, 2048})
         {
-            const double r = firstSweepResidual<4, 2, 8, ResolventStep, DoubleFloat>(s, 0.5, 2.0);
-            const double d = firstSweepResidual<4, 2, 8, ResolventStep>(s, 0.5, 2.0);
-            const double c = firstSweepResidual<4, 1, 12, ResolventStep, DoubleFloat>(s, 0.0, 2.0);
+            const double r = firstSweepResidual<4, 2, 8, DoubleFloat>(s, 0.5, 2.0);
+            const double d = firstSweepResidual<4, 2, 8>(s, 0.5, 2.0);
+            const double c = firstSweepResidual<4, 1, 12, DoubleFloat>(s, 0.0, 2.0);
             std::printf("double-float lattice, s = %d: rho 2 %.3e (FP64 %.3e), constant data %.3e\n", s, r, d, c);
             EXPECT_LT(std::abs(r - d), kDoubleFloatFloor);
             EXPECT_LT(c, kDoubleFloatFloor);
@@ -124,13 +123,10 @@ namespace sre
         double previous[3] = {0, 0, 0};
         for (int s : {8, 16, 32, 64, 128})
         {
-            const double r1 = firstSweepResidual<4, 1, 8, ResolventStep>(s, 0.5, 2.0);
-            const double r2 = firstSweepResidual<4, 2, 8, ResolventStep>(s, 0.5, 2.0);
-            const double r3 = firstSweepResidual<4, 3, 8, ResolventStep>(s, 0.5, 2.0);
-            const double k2 = firstSweepResidual<4, 2, 8, RiccatiKalmanStep>(s, 0.5, 2.0);
-            std::printf("s = %4d  rho 1: %.3e  rho 2: %.3e  rho 3: %.3e  (rho 2 Riccati-Kalman: %.3e)\n", s, r1, r2, r3,
-                        k2);
-            EXPECT_NEAR(k2, r2, 1e-9 + 1e-6 * r2);
+            const double r1 = firstSweepResidual<4, 1, 8>(s, 0.5, 2.0);
+            const double r2 = firstSweepResidual<4, 2, 8>(s, 0.5, 2.0);
+            const double r3 = firstSweepResidual<4, 3, 8>(s, 0.5, 2.0);
+            std::printf("s = %4d  rho 1: %.3e  rho 2: %.3e  rho 3: %.3e\n", s, r1, r2, r3);
             if (s == 128)
             {
                 EXPECT_GT(previous[0] / r1, kRateFraction * 4);
@@ -147,19 +143,16 @@ namespace sre
     {
         constexpr int Wide = 6;
         constexpr double kRateFraction = 0.8;
-        const double constant = firstSweepResidual<Wide, 1, 12, RiccatiKalmanStep>(32, 0.0, 2.0, true);
+        const double constant = firstSweepResidual<Wide, 1, 12>(32, 0.0, 2.0, true);
         std::printf("6 states, constant data, s = 32, s_j = 12: %.3e\n", constant);
         EXPECT_LT(constant, 1e-12);
         double previous[3] = {0, 0, 0};
         for (int s : {16, 32, 64})
         {
-            const double r1 = firstSweepResidual<Wide, 1, 8, ResolventStep>(s, 0.5, 2.0, true);
-            const double r2 = firstSweepResidual<Wide, 2, 8, ResolventStep>(s, 0.5, 2.0, true);
-            const double r3 = firstSweepResidual<Wide, 3, 8, ResolventStep>(s, 0.5, 2.0, true);
-            const double k2 = firstSweepResidual<Wide, 2, 8, RiccatiKalmanStep>(s, 0.5, 2.0, true);
-            std::printf("6 states, s = %3d  rho 1: %.3e  rho 2: %.3e  rho 3: %.3e  (rho 2 Riccati-Kalman: %.3e)\n", s,
-                        r1, r2, r3, k2);
-            EXPECT_NEAR(k2, r2, 1e-9 + 1e-6 * r2);
+            const double r1 = firstSweepResidual<Wide, 1, 8>(s, 0.5, 2.0, true);
+            const double r2 = firstSweepResidual<Wide, 2, 8>(s, 0.5, 2.0, true);
+            const double r3 = firstSweepResidual<Wide, 3, 8>(s, 0.5, 2.0, true);
+            std::printf("6 states, s = %3d  rho 1: %.3e  rho 2: %.3e  rho 3: %.3e\n", s, r1, r2, r3);
             if (s == 64)
             {
                 EXPECT_GT(previous[0] / r1, kRateFraction * 4);

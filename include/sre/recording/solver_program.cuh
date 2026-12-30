@@ -1,6 +1,5 @@
 #pragma once
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/collocation/node_geometry.hpp"
 #include "sre/krylov/fgmres.cuh"
 #include "sre/lattice/lattice_phases.cuh"
@@ -46,13 +45,16 @@ namespace sre
                 {in.settings.gains ? shape.stages : 0}};
     }
 
+    // NVRTC knows the problem's compile-time dimensions while the host does not. We launch measureSolver on one thread
+    // to ask how many bytes the solver arena needs, then launch recordSolver on one thread to list the named buffers
+    // and dry-run newtonSolve into a LaunchRecord that the host can compile and replay.
     template <class P, int Rho, class LatticeReal, class K>
     __global__ void measureSolver(SolverInputs<LatticeReal, K> in, std::size_t *bytes)
     {
         *bytes = arrayBytes(solverShape<P, Rho>(in), in.lattice.shape.batch);
     }
 
-    template <class P, int Rho, int Depth, class Step, class LatticeReal, class K>
+    template <class P, int Rho, int Depth, class LatticeReal, class K>
     __global__ void recordSolver(SolverInputs<LatticeReal, K> in, char *memory, SolverFields *fields,
                                  LaunchRecord *record)
     {
@@ -61,6 +63,6 @@ namespace sre
                       arrays.chart);
         LaunchRecorder recorder(record, in.tables);
         const SqpState<P::State, P::Control, K> state{arrays.sqp, in.control, in.settings, in.geometry.weights, 0};
-        recorder.problems(newtonSolve<P, Depth, Step>(in.parameters, state, in.lattice, arrays, in.krylov));
+        recorder.problems(newtonSolve<P, Depth>(in.parameters, state, in.lattice, arrays, in.krylov));
     }
 } // namespace sre

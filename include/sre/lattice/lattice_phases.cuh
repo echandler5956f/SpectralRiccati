@@ -38,7 +38,7 @@ namespace sre
     // accumulating each view's reduced-Hessian Morse index contribution under Assumption 2.
     // Per-residual solves in apply evaluate rate_modes = T residual_modes (lines 8-12) in FieldReal<Real> so
     // DoubleFloat factorizations avoid float-pair conversions during Krylov sweeps.
-    template <int N, int Rho, int Depth, class Step, class Real = double, class KrylovReal = double>
+    template <int N, int Rho, int Depth, class Real = double, class KrylovReal = double>
     struct LatticePhases
     {
         static constexpr int Pair = 2 * N;
@@ -47,7 +47,7 @@ namespace sre
         static constexpr int CertifyWidth = std::max(ViewWidth, kWarpLanes);
         static constexpr int AffineWidth = AffineSweepWidth<N>;
         static constexpr int CondenseWidth = BandedViewTeamWidth<N, Rho>;
-        using Condense = CondenseViews<Real, Step, N, Rho, Depth, SuperblockPadding<CondenseWidth>, KrylovReal>;
+        using Condense = CondenseViews<Real, N, Rho, Depth, KrylovReal>;
         using Certify = CertifyDepths<Real, N, Rho, Depth, KrylovReal>;
 
         LatticeTables<Real> tables;
@@ -87,7 +87,9 @@ namespace sre
         template <IsMapping Map>
         SRE_HD void factor(Map &map) const
         {
+            // Algorithm 2 (lines 1-4) folds all s + 1 local views downward in degree in parallel.
             condense(map);
+            // Algorithm 2 (lines 5-6) composes view triples and runs backward Riccati and forward Kalman scans.
             aggregate<ViewWidth>(map, tables.levels, triples(a.value_hessians, a.value_levels));
             typename Map::Fork kalman{};
             if (filter)
@@ -103,6 +105,7 @@ namespace sre
             map.template spreadItems<ViewWidth>(
                 tables.shape.views,
                 MorseContributions<Real, N>{tables.shape, a.triples, a.value_hessians, a.morse_indices});
+            // Algorithm 2 (line 7) forms closed-loop resolvents D_j, transitions F_hat_j, and scan products.
             map.template spreadItems<ViewWidth>(tables.shape.views,
                                                 ViewTransitions<Real, N>{tables.shape, a.triples, a.value_hessians,
                                                                          a.resolvents, a.transitions, a.authorities});
@@ -114,22 +117,26 @@ namespace sre
         template <IsMapping Map>
         SRE_HD void apply(Map &map, const KrylovReal *residual_modes, KrylovReal *rate_modes) const
         {
+            // Algorithm 2 (line 8) projects residual modes onto views and forms their affine scan offsets.
             map.transform(Product::ViewProjection, residual_modes, scratch.local_forcing.data, Pair);
             map.template lightItems<ViewWidth>(tables.shape.views,
                                                ViewForcing<Field, Rho, N, KrylovReal>{
                                                    tables.shape, tables.view_widths, horizons, scratch.local_forcing,
                                                    a.forcing_maps, a.value_hessians, a.transitions, a.resolvents,
                                                    scratch.gradient_offsets, scratch.state_offsets});
+            // Algorithm 2 (lines 9-10) runs the backward suffix scan for p_j and the forward prefix scan for x_j.
             foldAndSweep<AffineWidth>(map, tables.levels, affine<true>(scratch.gradient_offsets, scratch.gradients));
             map.template lightItems<ViewWidth>(
                 tables.shape.views,
                 StateOffsets<Field, N>{tables.shape, a.authorities, scratch.gradients, scratch.state_offsets});
             foldAndSweep<AffineWidth>(map, tables.levels, affine<false>(scratch.state_offsets, scratch.states));
+            // Algorithm 2 (line 11) assembles nodal state-costate pairs z_i = (x_i, P_i x_i + p_i).
             KrylovReal *nodal_pairs = scratch.local_forcing.data, *product_modes = scratch.local_forcing.data;
             map.template lightItems<ViewWidth>(
                 tables.shape.stages,
                 NodalPairs<Field, N, KrylovReal>{
                     tables.shape, scratch.states, scratch.gradients, a.value_hessians, {nodal_pairs}});
+            // Algorithm 2 (line 12) evaluates modal rates v_tilde from nodal Hamiltonian products plus h_tilde.
             map.threads(long(Pair) * tables.shape.stages,
                         NodalProduct<N, KrylovReal>{tables.shape.stages, nodal_hamiltonians, nodal_pairs, nullptr,
                                                     nullptr, scratch.nodal_rates.data});

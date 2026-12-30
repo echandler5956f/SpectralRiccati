@@ -59,7 +59,7 @@ def test_refinement_starts_from_a_coarse_solution(device):
 
 
 @pytest.mark.parametrize("options", [{"lattice_real": "float"}, {"lattice_real": "DoubleFloat"},
-                                     {"view_depth": 4}, {"view_modes": 3}, {"chain_step": "RiccatiKalmanStep"}])
+                                     {"view_depth": 4}, {"view_modes": 3}])
 def test_every_lattice_solves_the_same_problem(options, device):
     if device == "cpu" and options.get("lattice_real") == "DoubleFloat":
         pytest.skip("double-float arithmetic makes up for slow doubles, which only GPUs have")

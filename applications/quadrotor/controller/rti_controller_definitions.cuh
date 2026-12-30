@@ -6,7 +6,6 @@
 
 #include "../model/quadrotor_problem.cuh"
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/gains/chart_queries.cuh"
 #include "sre/runtime/batch_storage.hpp"
 #include "sre/sqp/newton_sqp.cuh"
@@ -21,9 +20,9 @@ namespace sre::quadrotor
     inline constexpr int KrylovAccount = 2;
     static_assert(kHistoryKrylovConverged == kHistoryKrylov + 1);
 
-    template <int Rho, int Depth, class Step>
-    RtiController<Rho, Depth, Step>::RtiController(const Constants &constants, const ControllerSettings &settings,
-                                                   const WindowReference &reference)
+    template <int Rho, int Depth>
+    RtiController<Rho, Depth>::RtiController(const Constants &constants, const ControllerSettings &settings,
+                                             const WindowReference &reference)
         : settings_(settings), stages_(settings.stages), reference_(reference), rule_(settings.stages),
           transform_(makeLegendreTransform(rule_, Rho)), transform_workspace_(transform_->get_workspace_bytes()),
           constants_(1), recurrence_(std::size_t(RecurrenceStride) * stages_),
@@ -52,8 +51,8 @@ namespace sre::quadrotor
                                                      sizeof(double)));
     }
 
-    template <int Rho, int Depth, class Step>
-    void RtiController<Rho, Depth, Step>::record(cudaStream_t stream)
+    template <int Rho, int Depth>
+    void RtiController<Rho, Depth>::record(cudaStream_t stream)
     {
         const SqpArrays<StateSize, ControlSize, double> &st = sqp_->get_storage();
         const int s = stages_;
@@ -98,14 +97,14 @@ namespace sre::quadrotor
                                  cudaMemcpyDeviceToHost, stream));
     }
 
-    template <int Rho, int Depth, class Step>
-    void RtiController<Rho, Depth, Step>::start()
+    template <int Rho, int Depth>
+    void RtiController<Rho, Depth>::start()
     {
         SRE_CUDA(cudaMemset(has_plan_.data(), 0, sizeof(int)));
     }
 
-    template <int Rho, int Depth, class Step>
-    RtiTick RtiController<Rho, Depth, Step>::tick(double t0, const std::array<double, StateSize> &x0)
+    template <int Rho, int Depth>
+    RtiTick RtiController<Rho, Depth>::tick(double t0, const std::array<double, StateSize> &x0)
     {
         pinned_input_[0] = t0;
         for (int c = 0; c < StateSize; ++c) pinned_input_[1 + c] = x0[c];
@@ -122,8 +121,8 @@ namespace sre::quadrotor
                 krylov[1] != 0.0};
     }
 
-    template <int Rho, int Depth, class Step>
-    RtiController<Rho, Depth, Step>::~RtiController()
+    template <int Rho, int Depth>
+    RtiController<Rho, Depth>::~RtiController()
     {
         cudaFreeHost(pinned_output_);
         cudaFreeHost(pinned_input_);

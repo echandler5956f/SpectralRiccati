@@ -22,7 +22,7 @@ namespace sre::cpu
 
     // CpuNewtonSqp executes Algorithm 3 in host memory, parallelizing across inter-node views for a single problem and
     // across whole problems for a batch.
-    template <class P, int Rho, int Depth, class Step, class LatticeReal = double, class K = double>
+    template <class P, int Rho, int Depth, class LatticeReal = double, class K = double>
     class CpuNewtonSqp
     {
     public:
@@ -57,8 +57,7 @@ namespace sre::cpu
             const ThreadTeam::Session session(team_);
             const SqpState<N, M, K> state{get_storage(), get_control(), settings_, weights_, 0};
             const Fgmres<K> krylov{krylov_.get_arrays(), settings_.krylov_max_iterations};
-            const auto solve =
-                newtonSolve<P, Depth, Step>(data_, state, tables_.tables(), arrays_.get_arrays(), krylov);
+            const auto solve = newtonSolve<P, Depth>(data_, state, tables_.tables(), arrays_.get_arrays(), krylov);
             std::fill_n(get_results().history, historyEntries(), 0.0);
             if (batch_ == 1)
             {

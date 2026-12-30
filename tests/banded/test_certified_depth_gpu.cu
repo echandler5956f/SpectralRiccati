@@ -1,9 +1,8 @@
-#include "sre/banded/banded_view_chain.cuh"
+#include "sre/banded/banded_spectral_riccati.cuh"
 #include "sre/banded/banded_view_team.cuh"
 #include "sre/banded/depth_bound_table.hpp"
 #include "sre/banded/depth_certificate.cuh"
 #include "sre/banded/legendre_operator_table.hpp"
-#include "sre/chain/chain_steps.cuh"
 #include "sre/runtime/device_buffer.hpp"
 #include "sre/team/team_launch.cuh"
 
@@ -21,8 +20,8 @@ namespace sre
         using Certificate = DepthCertificate<N, Rho, Depth>;
         using Candidates = Certificate::Candidates;
         constexpr double kFloatTolerance = 1e-4;
-        // Certifying backward truncation error below 1 FP32 ULP keeps forward agreement with the full chain within 4
-        // FP32 ULPs.
+        // Certifying backward truncation error below 1 FP32 ULP keeps forward agreement with the untruncated sweep
+        // within 4 FP32 ULPs.
         constexpr double kTruncationTolerance = 4 * 0x1p-24;
 
         __global__ void certifyKernel(DepthBoundTables<Rho, Depth> tables, const float *modes, float tau,
@@ -36,17 +35,17 @@ namespace sre
             if (threadIdx.x == 0) *candidate = c;
         }
 
-        template <class Chain>
-        __global__ void __launch_bounds__(W) condenseKernel(const float *coefficients, const float *modes, float tau,
+        template <class Recursion>
+        __global__ void __launch_bounds__(W) condenseKernel(const float *operators, const float *modes, float tau,
                                                             int top, char *workspace, float *effective, float *maps)
         {
             extern __shared__ __align__(16) char scratch[];
             TeamArena<W> arena{workspace};
-            typename Chain::template Work<float, W> work(arena);
-            Chain::condense(Team<W>{int(threadIdx.x), 0xffffffffu, scratch},
-                            LegendreOperators<float, Rho, Depth>{coefficients},
-                            LocalModes<const float, N, Rho, W>{{modes}}, tau, top, work,
-                            HamiltonianView<N, float, W>{{effective}}, TeamTile<float, 2 * N, 2 * N * Rho, W>{maps});
+            typename Recursion::template Work<float, W> work(arena);
+            Recursion::condense(
+                Team<W>{int(threadIdx.x), 0xffffffffu, scratch}, LegendreOperators<float, Rho, Depth>{operators},
+                LocalModes<const float, N, Rho, W>{{modes}}, tau, top, work, HamiltonianView<N, float, W>{{effective}},
+                TeamTile<float, 2 * N * Rho, 2 * N, W>{maps});
         }
 
         int certify(const std::vector<float> &modes, float tau)
@@ -64,30 +63,29 @@ namespace sre
             return candidate.download()[0];
         }
 
-        template <class Step>
-        test::ViewClosure chainFrom(const std::vector<float> &modes, float tau, int c)
+        test::ViewClosure closureFrom(const std::vector<float> &modes, float tau, int c)
         {
-            using Chain = BandedViewChain<Step, N, Rho, Depth, SuperblockPadding<W>>;
-            const std::vector<float> coefficients = legendreOperatorTable<float>({Rho, Depth}, Candidates::depth(c));
+            using Recursion = BandedSpectralRiccati<N, Rho, Depth>;
+            const std::vector<float> operators = legendreOperatorTable<float>({Rho, Depth}, Candidates::depth(c));
             TeamArena<W> measure{nullptr};
-            typename Chain::template Work<float, W> sizing(measure);
+            typename Recursion::template Work<float, W> sizing(measure);
             DeviceBuffer<char> workspace(measure.used);
             const std::vector<float> tiles =
                 test::tileEntries<3 * N * Rho, N, W, float>(std::vector<double>(modes.begin(), modes.end()));
-            DeviceBuffer<float> device_coefficients(coefficients.size()), device_modes(tiles.size());
+            DeviceBuffer<float> device_operators(operators.size()), device_modes(tiles.size());
             DeviceBuffer<float> effective(test::TileEntries<3 * N, N, W, float>),
-                maps(test::TileEntries<2 * N, 2 * N * Rho, W, float>);
-            device_coefficients.upload(coefficients);
+                maps(test::TileEntries<2 * N * Rho, 2 * N, W, float>);
+            device_operators.upload(operators);
             device_modes.upload(tiles);
-            condenseKernel<Chain><<<1, W, kBlockTeamScratch>>>(device_coefficients.data(), device_modes.data(), tau,
-                                                               Candidates::top(c), workspace.data(), effective.data(),
-                                                               maps.data());
+            condenseKernel<Recursion><<<1, W, kBlockTeamScratch>>>(device_operators.data(), device_modes.data(), tau,
+                                                                   Candidates::top(c), workspace.data(),
+                                                                   effective.data(), maps.data());
             EXPECT_EQ(cudaDeviceSynchronize(), cudaSuccess);
-            return test::closureOf(test::denseEntries<3 * N, N, W>(effective.download()),
-                                   test::denseEntries<2 * N, 2 * N * Rho, W>(maps.download()), N);
+            return test::closureOf(
+                test::denseEntries<3 * N, N, W>(effective.download()),
+                test::transposedEntries(test::denseEntries<2 * N * Rho, 2 * N, W>(maps.download()), 2 * N * Rho), N);
         }
 
-        template <class Step>
         void expectTruncationExact()
         {
             const test::Dense p = test::representativeHessian(N, 3);
@@ -102,8 +100,8 @@ namespace sre
                     truncated += c < Candidates::Bounded;
                     deeper += c > 0 && c < Candidates::Bounded;
                     const test::ViewClosure dense = test::denseClosure(v, Depth),
-                                            whole = chainFrom<Step>(modes, float(v.tau), Candidates::Bounded),
-                                            part = chainFrom<Step>(modes, float(v.tau), c);
+                                            whole = closureFrom(modes, float(v.tau), Candidates::Bounded),
+                                            part = closureFrom(modes, float(v.tau), c);
                     EXPECT_LT(test::relativeError(part.effective, whole.effective), kTruncationTolerance) << "c " << c;
                     EXPECT_LT(test::relativeError(part.maps, whole.maps), kTruncationTolerance) << "c " << c;
                     for (const test::ViewClosure *reference : {&whole, &dense})
@@ -121,8 +119,7 @@ namespace sre
             EXPECT_GT(deeper, 0);
         }
 
-        TEST(CertifiedDepth, ResolventTruncationIsExact) { expectTruncationExact<ResolventStep>(); }
-        TEST(CertifiedDepth, RiccatiKalmanTruncationIsExact) { expectTruncationExact<RiccatiKalmanStep>(); }
+        TEST(CertifiedDepth, TruncationIsExact) { expectTruncationExact(); }
 
         TEST(CertifiedDepth, StiffViewKeepsTheWholeDepth)
         {
