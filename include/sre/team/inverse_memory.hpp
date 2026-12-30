@@ -36,4 +36,13 @@ namespace sre
             return pivots * sizeof(int) + (inverses + panels + pivot_rows) * scalar;
         }
     };
+
+    constexpr int largestInverse(unsigned long scalar)
+    {
+        const auto fits = [scalar](const InverseMemory &memory)
+        { return memory.rows <= 1 << kPivotRowBits && memory.bytes(scalar) <= blockTeamScratch(kBlockTeamLanes); };
+        int n = 0;
+        while (fits({n + 1, kBlockTeamLanes})) ++n;
+        return n;
+    }
 } // namespace sre

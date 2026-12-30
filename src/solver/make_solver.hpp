@@ -13,4 +13,7 @@ namespace sre
     // kernel-launch syntax.
     std::unique_ptr<Solver> makeSolver(ProblemKernels &kernels, const ProblemSizes &sizes, const SolverOptions &options,
                                        const SqpSettings &settings);
+
+    // largestState returns the maximum state count whose superblock and rational-chart inversions fit in one GPU block.
+    int largestState(const SolverOptions &options);
 } // namespace sre

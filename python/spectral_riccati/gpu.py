@@ -17,7 +17,15 @@ except ImportError as error:
 
 
 def make_solver(problem, sizes, options, settings, threads):
+    require_superblocks_fit(problem.states, options)
     return _gpu.make_solver(compiled_kernels(*problem.source), sizes, options, settings)
+
+
+def require_superblocks_fit(states, options):
+    most = _gpu.largest_state(options)
+    if states > most:
+        raise ValueError(f"view_modes={options.view_modes} and lattice_real={options.lattice_real!r} support up to "
+                         f"{most} states on the GPU, got {states}")
 
 
 @lru_cache(maxsize=32)

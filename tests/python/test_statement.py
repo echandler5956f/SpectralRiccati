@@ -31,10 +31,17 @@ def test_mistakes_are_named(device):
         sre.solve(sre.Problem(2, 1, lambda x, u: x[:1], lambda x, u: u @ u, lambda x: 0), [0, 0], 1.0, 8, device=device)
     with pytest.raises(TypeError, match="no option tolerence"):
         sre.solve(pendulums(1), [0, 0], 1.0, 8, tolerence=1e-3, device=device)
-    with pytest.raises(ValueError, match="up to 32 states"):
-        sre.solve(pendulums(17), np.zeros(34), 1.0, 8, device=device)
     with pytest.raises(ValueError, match="at least 6 stages"):
         sre.solve(pendulums(1), [0, 0], 1.0, 4, device=device)
+
+
+@pytest.mark.parametrize("lattice_real, view_modes, states", [("float", 2, 160), ("double", 2, 160), ("float", 3, 128),
+                                                              ("double", 3, 80)])
+def test_gpu_names_its_largest_state(gpu, lattice_real, view_modes, states):
+    count = states // 2 + 1
+    with pytest.raises(ValueError, match=f"up to {states} states"):
+        sre.solve(pendulums(count), np.zeros(2 * count), 1.0, 8, device=gpu,
+                  options={"lattice_real": lattice_real, "view_modes": view_modes})
 
 
 def test_numpy_code_states_a_problem(device):
