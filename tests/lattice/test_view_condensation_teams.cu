@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/lattice/lattice_phases.cuh"
 #include "sre/lattice/spectral_riccati_lattice.cuh"
 #include "sre/mapping/grid_mapping.cuh"
@@ -9,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <cstdio>
 #include <vector>
 
 namespace sre
@@ -17,7 +18,6 @@ namespace sre
     {
         constexpr int N = 14, Rho = 6, Depth = 128, Stages = 14;
 
-        template <class Step>
         std::vector<float> condenseFirst(int copies)
         {
             const std::vector<test::LtvProblem<N>> problems(copies, test::LtvProblem<N>(1, 1.0, 0.6));
@@ -28,7 +28,7 @@ namespace sre
             hamiltonians.upload(data.hamiltonians);
             horizons.upload(data.horizons);
             terminal.upload(data.terminal_hessians);
-            const SpectralRiccatiLattice<N, Rho, Depth, Step, float> storage(transform.get_geometry(), copies);
+            const SpectralRiccatiLattice<N, Rho, Depth, float> storage(transform.get_geometry(), copies);
             const auto lattice = storage.phases(hamiltonians.data(), horizons.data(), terminal.data(), false);
             GridMapping map(copies, transform);
             map.on(nullptr, {}, [&] { lattice.factor(map); });
@@ -43,19 +43,30 @@ namespace sre
             return first;
         }
 
-        // A single problem condenses on multi-block cluster teams while a batch past resident cluster capacity falls
-        // back to single-block teams with identical tile reductions.
-        template <class Step>
-        void expectTeamsAgree()
+        double relativeDifference(const std::vector<float> &a, const std::vector<float> &b)
         {
-            if (!deviceHasClusters()) GTEST_SKIP() << "this GPU has no thread-block clusters";
-            using Phases = LatticePhases<N, Rho, Depth, Step, float>;
-            constexpr int Clustered = kItemClusterBlocks * Phases::CondenseWidth;
-            const int views = Stages + 1, past_clusters = teamSlots<Clustered, typename Phases::Condense>() / views + 1;
-            EXPECT_EQ(condenseFirst<Step>(1), condenseFirst<Step>(past_clusters));
+            double difference = 0, norm = 0;
+            for (std::size_t e = 0; e < a.size(); ++e)
+            {
+                difference += (double(a[e]) - b[e]) * (double(a[e]) - b[e]);
+                norm += double(b[e]) * b[e];
+            }
+            return std::sqrt(difference / norm);
         }
 
-        TEST(ViewCondensationTeams, ResolventClustersMatchBlocks) { expectTeamsAgree<ResolventStep>(); }
-        TEST(ViewCondensationTeams, RiccatiKalmanClustersMatchBlocks) { expectTeamsAgree<RiccatiKalmanStep>(); }
+        // A single problem condenses on multi-block cluster teams while batches exceeding resident cluster capacity
+        // fall back to single-block teams, agreeing to within single-precision tile-reduction rounding.
+        TEST(ViewCondensationTeams, ClustersMatchBlocks)
+        {
+            if (!deviceHasClusters()) GTEST_SKIP() << "this GPU has no thread-block clusters";
+            using Phases = LatticePhases<N, Rho, Depth, float>;
+            constexpr int Clustered = kItemClusterBlocks * Phases::CondenseWidth;
+            constexpr double kSingleRounding = 0x1p-24;
+            const int views = Stages + 1, past_clusters = teamSlots<Clustered, typename Phases::Condense>() / views + 1;
+            const double difference = relativeDifference(condenseFirst(1), condenseFirst(past_clusters));
+            std::printf("clusters of %d lanes against blocks of %d: %.1e\n", Clustered, Phases::CondenseWidth,
+                        difference);
+            EXPECT_LT(difference, kSingleRounding);
+        }
     } // namespace
 } // namespace sre

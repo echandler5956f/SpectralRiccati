@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/lattice/spectral_riccati_lattice.cuh"
 #include "sre/lattice/view_fields.cuh"
 #include "sre/mapping/grid_mapping.cuh"
@@ -22,12 +21,12 @@ namespace sre
             return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0;
         }
 
-        template <int N, class Step>
+        template <int N>
         class Factorization
         {
         public:
             static constexpr int Rho = 2, Depth = 16;
-            using Lattice = SpectralRiccatiLattice<N, Rho, Depth, Step, float>;
+            using Lattice = SpectralRiccatiLattice<N, Rho, Depth, float>;
             using Phases = typename Lattice::Phases;
 
             Factorization(int stages, double horizon)
@@ -89,10 +88,10 @@ namespace sre
 
         // Independent warps in a block team execute asynchronously between barriers, so any missing barrier exposes
         // non-deterministic bit differences across repeated factorizations.
-        template <int N, class Step>
+        template <int N>
         void expectRepeats(int stages, int repeats)
         {
-            Factorization<N, Step> factorization(stages, 40.0);
+            Factorization<N> factorization(stages, 40.0);
             factorization.factor();
             const std::vector<int> depths = factorization.depths();
             const std::vector<float> matrices = factorization.matrices();
@@ -108,7 +107,7 @@ namespace sre
         template <int N>
         void expectRepeatedDepths(int stages, int repeats)
         {
-            Factorization<N, ResolventStep> factorization(stages, 40.0);
+            Factorization<N> factorization(stages, 40.0);
             factorization.certify();
             const std::vector<int> depths = factorization.depths();
             for (int run = 1; run < repeats; ++run)
@@ -118,12 +117,11 @@ namespace sre
             }
         }
 
-        TEST(FactorizationRepeats, WarpTeams) { expectRepeats<13, ResolventStep>(128, 100); }
+        TEST(FactorizationRepeats, WarpTeams) { expectRepeats<13>(128, 100); }
         TEST(FactorizationRepeats, BlockTeams)
         {
-            expectRepeats<36, ResolventStep>(256, 40);
-            expectRepeats<72, ResolventStep>(256, 20);
-            expectRepeats<36, RiccatiKalmanStep>(128, 20);
+            expectRepeats<36>(256, 40);
+            expectRepeats<72>(256, 20);
         }
         TEST(FactorizationRepeats, CertifiedDepths)
         {

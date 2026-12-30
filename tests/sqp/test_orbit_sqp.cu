@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/legendre/gauss_legendre_rule.hpp"
 #include "sre/runtime/batch_storage.hpp"
 #include "sre/runtime/device_buffer.hpp"
@@ -52,7 +51,7 @@ namespace sre
             const auto transform = makeLegendreTransform<TransformReal>(rule, 2);
             const NodeGeometry geometry{s, rule.get_nodes(), rule.get_complements(), rule.get_weights(),
                                         rule.get_view_widths()};
-            NewtonSqp<P, 2, Depth, ResolventStep> sqp(geometry, *transform, count, settings, data);
+            NewtonSqp<P, 2, Depth> sqp(geometry, *transform, count, settings, data);
 
             std::vector<double> nodes(s);
             SRE_CUDA(cudaMemcpy(nodes.data(), rule.get_nodes(), s * sizeof(double), cudaMemcpyDeviceToHost));

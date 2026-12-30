@@ -17,7 +17,7 @@ namespace sre
     struct SolverOptions
     {
         int view_modes = 2, view_depth = 16;
-        std::string chain_step = "ResolventStep", lattice_real = "double", krylov_real = "double";
+        std::string lattice_real = "double", krylov_real = "double";
         // Block-fused batch kernels run fastest once compiled, while disabling fusion skips their ~30 s NVRTC build.
         bool fused_batches = true;
     };

@@ -105,7 +105,6 @@ namespace
             .def(nb::init<>())
             .def_rw("view_modes", &SolverOptions::view_modes)
             .def_rw("view_depth", &SolverOptions::view_depth)
-            .def_rw("chain_step", &SolverOptions::chain_step)
             .def_rw("lattice_real", &SolverOptions::lattice_real)
             .def_rw("krylov_real", &SolverOptions::krylov_real)
             .def_rw("fused_batches", &SolverOptions::fused_batches);
@@ -131,6 +130,8 @@ namespace
     }
 } // namespace
 
+// _core exposes Solver, SqpSettings, SolverOptions, and zero-copy buffer views without linking CUDA, so CPU-only
+// installs can import spectral_riccati on machines without an NVIDIA driver.
 NB_MODULE(_core, m)
 {
     bindOptions(m);

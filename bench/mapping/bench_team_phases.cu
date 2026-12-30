@@ -1,6 +1,5 @@
 // Repeating one intra-kernel phase 200 times and subtracting the empty-launch baseline isolates microsecond phase cost
 // inside a fused team launch.
-#include "sre/chain/chain_steps.cuh"
 #include "sre/collocation/collocation_operator.cuh"
 #include "sre/krylov/fgmres_storage.cuh"
 #include "sre/lattice/lattice_phases.cuh"
@@ -57,7 +56,7 @@ namespace
     struct PhaseProgram
     {
         static constexpr int Pair = 2 * N;
-        using Lattice = LatticePhases<N, Rho, 2, ResolventStep, float, K>;
+        using Lattice = LatticePhases<N, Rho, 2, float, K>;
         int phase, repetitions;
         Lattice lattice;
         CollocationOperator<N, K> collocation;
@@ -187,7 +186,7 @@ namespace
         const BatchStorage<CollocationScratch<N, K>> scratch(CollocationScratch<N, K>{kStages}, batch);
         const CollocationOperator<N, K> collocation{kStages, hamiltonians.data(), horizons.data(), terminal.data(),
                                                     scratch.get_arrays()};
-        const SpectralRiccatiLattice<N, Rho, 2, ResolventStep, float, K> lattices(geometry, batch);
+        const SpectralRiccatiLattice<N, Rho, 2, float, K> lattices(geometry, batch);
         const auto lattice = lattices.phases(hamiltonians.data(), horizons.data(), terminal.data(), false);
         const FgmresStorage<K> krylov(batch, length, kCycleLength);
         DeviceBuffer<K> x(batch * length), y(batch * length);

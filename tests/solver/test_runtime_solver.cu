@@ -2,7 +2,6 @@
 #include "problem_kernels.hpp"
 #include "solver.hpp"
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/legendre/gauss_legendre_rule.hpp"
 #include "sre/legendre/legendre_transform.hpp"
 #include "sre/problem/pointwise_problem.cuh"
@@ -86,8 +85,8 @@ namespace sre
             const NodeGeometry geometry{stages, rule.get_nodes(), rule.get_complements(), rule.get_weights(),
                                         rule.get_view_widths()};
             DeviceBuffer<double> stage_parameters(start.stage_parameters), terminal(start.terminal_parameters);
-            NewtonSqp<Problem, 2, Depth, ResolventStep, LatticeReal> precompiled(
-                geometry, *transform, batch, settings, {stages, stage_parameters.data(), terminal.data()});
+            NewtonSqp<Problem, 2, Depth, LatticeReal> precompiled(geometry, *transform, batch, settings,
+                                                                  {stages, stage_parameters.data(), terminal.data()});
             const SqpArrays<2, 1, double> &a = precompiled.get_storage();
             upload(a.horizons, start.horizons);
             upload(a.initial_states.data, start.initial_states);

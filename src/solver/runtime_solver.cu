@@ -27,8 +27,8 @@ namespace sre
                                   reals = qualified(options.lattice_real) + ", " + qualified(options.krylov_real) + ">";
                 stencils = "sre::viewStencilsKernel<" + modes + ">";
                 measure = "sre::measureSolver<sre::Problem, " + modes + ", " + reals;
-                record = "sre::recordSolver<sre::Problem, " + modes + ", " + std::to_string(options.view_depth) +
-                         ", sre::" + options.chain_step + ", " + reals;
+                record = "sre::recordSolver<sre::Problem, " + modes + ", " + std::to_string(options.view_depth) + ", " +
+                         reals;
             }
         };
 

@@ -3,16 +3,14 @@
 #include "compiled_pairs.hpp"
 #include "cpu_rti_controller.hpp"
 
-#include "sre/chain/chain_steps.cuh"
-
 namespace sre::quadrotor
 {
-    std::unique_ptr<RtiControl> makeCpuRtiController(int rho, int depth, ChainForm form, const Constants &constants,
+    std::unique_ptr<RtiControl> makeCpuRtiController(int rho, int depth, const Constants &constants,
                                                      const ControllerSettings &settings, const HostWindow &reference,
                                                      int threads)
     {
         return makeCompiledController(
-            rho, depth, form, [&]<int Rho, int Depth, class Step>()
-            { return std::make_unique<CpuRtiController<Rho, Depth, Step>>(constants, settings, reference, threads); });
+            rho, depth, [&]<int Rho, int Depth>()
+            { return std::make_unique<CpuRtiController<Rho, Depth>>(constants, settings, reference, threads); });
     }
 } // namespace sre::quadrotor

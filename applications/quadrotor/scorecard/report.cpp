@@ -20,11 +20,6 @@ namespace sre::quadrotor
             std::sort(latencies.begin(), latencies.end());
             return {latencies[latencies.size() / 2], latencies[std::size_t(0.99 * latencies.size())]};
         }
-
-        void printRowLabel(const ConfigurationScore &score)
-        {
-            std::printf("%-20s %-15s", score.configuration.c_str(), score.form.c_str());
-        }
     } // namespace
 
     void printScorecard(const std::vector<std::string> &problems, const std::vector<double> &starts,
@@ -39,9 +34,9 @@ namespace sre::quadrotor
             "Flights start where each window is centred on the reference's closest approach to a control limit:");
         for (std::size_t p = 0; p < problems.size(); ++p) std::printf(" %s %.3f s", problems[p].c_str(), starts[p]);
         std::printf(".\n\n");
-        std::printf("%-20s %-15s %8s %8s %7s |", "(s, rho, s_j)", "form", "median", "p99", "Krylov");
+        std::printf("%-20s %8s %8s %7s |", "(s, rho, s_j)", "median", "p99", "Krylov");
         for (const std::string &name : problems) std::printf(" %20s", name.c_str());
-        std::printf(" | %9s\n%-20s %-15s %8s %8s %7s |", "worst", "", "", "[ms]", "[ms]", "/ tick");
+        std::printf(" | %9s\n%-20s %8s %8s %7s |", "worst", "", "[ms]", "[ms]", "/ tick");
         for (std::size_t p = 0; p < problems.size(); ++p) std::printf(" %20s", "[m]");
         std::printf(" | %9s\n", "[m]");
         for (const ConfigurationScore &score : scores)
@@ -56,17 +51,17 @@ namespace sre::quadrotor
                 worst = std::max(worst, problem.rmse);
             }
             const LatencySummary latency = summarize(pooled);
-            printRowLabel(score);
-            std::printf(" %8.3f %8.3f %7.2f |", latency.median, latency.p99, double(krylov) / pooled.size());
+            std::printf("%-20s %8.3f %8.3f %7.2f |", score.configuration.c_str(), latency.median, latency.p99,
+                        double(krylov) / pooled.size());
             for (const ProblemScore &problem : score.problems) std::printf(" %20.4g", problem.rmse);
             std::printf(" | %9.4g\n", worst);
         }
-        std::printf("\ntick latency per problem, median / p99 [ms]\n%-20s %-15s", "(s, rho, s_j)", "form");
+        std::printf("\ntick latency per problem, median / p99 [ms]\n%-20s", "(s, rho, s_j)");
         for (const std::string &name : problems) std::printf(" %20s", name.c_str());
         std::printf("\n");
         for (const ConfigurationScore &score : scores)
         {
-            printRowLabel(score);
+            std::printf("%-20s", score.configuration.c_str());
             for (const ProblemScore &problem : score.problems)
             {
                 const LatencySummary latency = summarize(problem.latencies);

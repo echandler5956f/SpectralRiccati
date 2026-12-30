@@ -53,7 +53,7 @@ namespace sre_mpc
     SreController::SreController(const flight::Vehicle &vehicle, const flight::TrackingWeights &weights,
                                  const flight::Timing &timing, int stages)
         : horizon_(timing.horizon), command_period_(timing.command_period), window_(stages),
-          solver_(makeRtiController(kResolution, kDepth, ChainForm::RiccatiKalman, trackingConstants(vehicle, weights),
+          solver_(makeRtiController(kResolution, kDepth, trackingConstants(vehicle, weights),
                                     solverSettings(timing, stages), window_))
     {
         warmUp(vehicle);

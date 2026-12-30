@@ -13,7 +13,7 @@
 
 namespace sre
 {
-    template <class P, int Rho, int Depth, class Step, class LatticeReal, class K, bool Batched>
+    template <class P, int Rho, int Depth, class LatticeReal, class K, bool Batched>
     class NewtonSqp;
     template <int N, int M>
     class ChartQueries;
@@ -25,13 +25,13 @@ namespace sre::quadrotor
 
     // RtiController runs the real-time iteration scheme of Section VIII-B as a single captured CUDA graph. Each tick
     // performs one full-step Gauss-Newton SQP update and tabulates the rational HJB gains (49) into pinned memory.
-    template <int Rho, int Depth, class Step>
+    template <int Rho, int Depth>
     class RtiController final : public RtiControl
     {
     public:
         // An FP32 lattice preconditioner inside an FP64 outer SQP step reaches ~2e-7 single-sweep residual, well below
         // the 4e-4 RTI Krylov tolerance.
-        using Sqp = NewtonSqp<QuadrotorTracking, Rho, Depth, Step, float, double, false>;
+        using Sqp = NewtonSqp<QuadrotorTracking, Rho, Depth, float, double, false>;
 
         RtiController(const Constants &constants, const ControllerSettings &settings, const WindowReference &reference);
         ~RtiController() override;

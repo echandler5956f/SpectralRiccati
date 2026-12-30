@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sre/banded/superblock_terms.cuh"
+#include "sre/banded/local_modes.cuh"
 #include "sre/lattice/lattice_storage.hpp"
 #include "sre/lattice/view_stencil.cuh"
 #include "sre/linalg/double_float.hpp"
@@ -77,7 +77,7 @@ namespace sre
             teamStoreTriple(team,
                             TripleTiles<Real, N, W>{effective.drift(), effective.authority(), effective.curvature()},
                             triples.template at<W>(b, shape.views, j));
-            teamStore(team, transpose(maps), forcing_maps.template at<W>(b, shape.views, j));
+            teamStore(team, maps, forcing_maps.template at<W>(b, shape.views, j));
         }
     };
 } // namespace sre

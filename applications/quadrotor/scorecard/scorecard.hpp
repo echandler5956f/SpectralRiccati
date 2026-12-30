@@ -20,23 +20,21 @@ namespace sre::quadrotor
 {
     using Problems = decltype(scorecardProblems());
 
-    inline const char *name(ChainForm form) { return form == ChainForm::Resolvent ? "resolvent" : "Riccati-Kalman"; }
-
     template <class Window, class MakeController>
     ConfigurationScore scoreConfiguration(const MakeController &make, const Configuration &configuration,
-                                          ChainForm form, const Problems &problems, const std::vector<double> &starts)
+                                          const Problems &problems, const std::vector<double> &starts)
     {
         const Constants constants = paperConstants();
         Window window;
         const std::unique_ptr<RtiControl> controller =
-            make(configuration, form, constants, flightSettings(configuration.stages), window);
+            make(configuration, constants, flightSettings(configuration.stages), window);
         // One untimed warm-up tick captures the CUDA graph on the GPU or wakes worker threads on the CPU before
         // latency timing begins.
         window.set(problems[0].reference);
         controller->start();
         controller->tick(starts[0],
                          perturbedStart(constants, problems[0].reference, starts[0], 0, int(problems.size())));
-        ConfigurationScore score{configuration.label(), name(form), {}};
+        ConfigurationScore score{configuration.label(), {}};
         for (int p = 0; p < int(problems.size()); ++p)
         {
             const FlightRecord flight =
@@ -74,8 +72,7 @@ namespace sre::quadrotor
         }
         std::vector<ConfigurationScore> scores;
         for (const Configuration &configuration : configurations)
-            for (const ChainForm form : {ChainForm::Resolvent, ChainForm::RiccatiKalman})
-                scores.push_back(scoreConfiguration<Window>(make, configuration, form, problems, starts));
+            scores.push_back(scoreConfiguration<Window>(make, configuration, problems, starts));
         printScorecard(names, starts, scores,
                        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
         return 0;

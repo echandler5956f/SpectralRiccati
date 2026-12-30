@@ -1,7 +1,7 @@
 #pragma once
 
 #include "sre/banded/depth_majorant.cuh"
-#include "sre/banded/superblock_terms.cuh"
+#include "sre/banded/local_modes.cuh"
 #include "sre/banded/symplectic_balance.cuh"
 #include "sre/linalg/double_float.hpp"
 #include "sre/team/team_hamiltonian.cuh"

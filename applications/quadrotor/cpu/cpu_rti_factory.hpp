@@ -8,7 +8,7 @@
 
 namespace sre::quadrotor
 {
-    std::unique_ptr<RtiControl> makeCpuRtiController(int rho, int depth, ChainForm form, const Constants &constants,
+    std::unique_ptr<RtiControl> makeCpuRtiController(int rho, int depth, const Constants &constants,
                                                      const ControllerSettings &settings, const HostWindow &reference,
                                                      int threads);
 } // namespace sre::quadrotor

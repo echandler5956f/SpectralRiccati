@@ -1,5 +1,5 @@
-sre_add_test(test_banded_view_chain test_banded_view_chain.cu)
-sre_add_test(test_banded_view_chain_gpu test_banded_view_chain_gpu.cu)
+sre_add_test(test_banded_spectral_riccati test_banded_spectral_riccati.cu)
+sre_add_test(test_banded_spectral_riccati_gpu test_banded_spectral_riccati_gpu.cu)
 sre_add_test(test_depth_bound test_depth_bound.cu)
 sre_add_test(test_certified_depth_gpu test_certified_depth_gpu.cu)
 sre_add_test(test_certificate_teams test_certificate_teams.cu)

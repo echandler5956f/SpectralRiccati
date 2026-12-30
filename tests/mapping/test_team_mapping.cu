@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/collocation/collocation_operator.cuh"
 #include "sre/krylov/fgmres.cuh"
 #include "sre/krylov/fgmres_storage.cuh"
@@ -28,7 +27,7 @@ namespace sre
         template <int N, int Rho, class Real, class K>
         struct Operators
         {
-            LatticePhases<N, Rho, 4, ResolventStep, Real, K> lattice;
+            LatticePhases<N, Rho, 4, Real, K> lattice;
             CollocationOperator<N, K> collocation;
 
             SRE_HD Operators from(long b) const { return {lattice.from(b), collocation.from(b)}; }
@@ -118,7 +117,7 @@ namespace sre
             const BatchStorage<CollocationScratch<N, K>> scratch(CollocationScratch<N, K>{kStages}, batch);
             const CollocationOperator<N, K> collocation{kStages, hamiltonians.data(), horizons.data(), terminal.data(),
                                                         scratch.get_arrays()};
-            const SpectralRiccatiLattice<N, Rho, 4, ResolventStep, Real, K> lattices(geometry, batch);
+            const SpectralRiccatiLattice<N, Rho, 4, Real, K> lattices(geometry, batch);
             const auto lattice = lattices.phases(hamiltonians.data(), horizons.data(), terminal.data(), false);
             DeviceBuffer<K> rhs(count), solution(count);
             SRE_CUDA(cudaMemset(solution.data(), 0, count * sizeof(K)));

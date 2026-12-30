@@ -7,7 +7,7 @@ endif()
 
 add_subdirectory(linalg)
 add_subdirectory(team)
-add_subdirectory(chain)
+add_subdirectory(riccati)
 add_subdirectory(banded)
 add_subdirectory(collocation)
 add_subdirectory(lattice)

@@ -2,4 +2,4 @@
 
 #include "solver/pendulum_model.cuh"
 
-SRE_EXPORT_CPU_SOLVER(sre::Problem, 2, 16, sre::ResolventStep, float, double)
+SRE_EXPORT_CPU_SOLVER(sre::Problem, 2, 16, float, double)

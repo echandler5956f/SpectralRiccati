@@ -1,6 +1,5 @@
 #include "cpu/cpu_solver.hpp"
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/cpu/sqp/cpu_newton_sqp.hpp"
 #include "sre/legendre/host_legendre.hpp"
 #include "sre/problem/pointwise_problem.cuh"
@@ -60,7 +59,7 @@ namespace sre
             }
 
             const HostLegendre legendre(kStages, 2);
-            cpu::CpuNewtonSqp<Problem, 2, 16, ResolventStep, float> precompiled(
+            cpu::CpuNewtonSqp<Problem, 2, 16, float> precompiled(
                 legendre.geometry(), legendre.tables(), batch, settings(),
                 {kStages, stage_parameters.data(), terminal_parameters.data()}, 2);
             const auto &a = precompiled.get_storage();

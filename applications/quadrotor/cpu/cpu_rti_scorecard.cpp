@@ -16,12 +16,9 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "usage: %s threads [s,rho,s_j ...]\n", argv[0]);
         return 1;
     }
-    return runScorecard<HostFourierWindow>(argc - 2, argv + 2,
-                                           [threads](const Configuration &configuration, ChainForm form,
-                                                     const Constants &constants, const ControllerSettings &settings,
-                                                     const HostFourierWindow &window)
-                                           {
-                                               return makeCpuRtiController(configuration.rho, configuration.depth, form,
-                                                                           constants, settings, window, threads);
-                                           });
+    return runScorecard<HostFourierWindow>(
+        argc - 2, argv + 2,
+        [threads](const Configuration &configuration, const Constants &constants, const ControllerSettings &settings,
+                  const HostFourierWindow &window)
+        { return makeCpuRtiController(configuration.rho, configuration.depth, constants, settings, window, threads); });
 }

@@ -2,7 +2,7 @@
 
 #include "banded_view_oracle.hpp"
 
-#include "sre/banded/banded_view_chain.cuh"
+#include "sre/banded/banded_spectral_riccati.cuh"
 #include "sre/banded/legendre_operator_table.hpp"
 
 #include <gtest/gtest.h>
@@ -70,43 +70,43 @@ namespace sre::test
         return out;
     }
 
-    template <class Step, class Real, int N, int Rho, int Depth, int Padding, int W>
-    ViewClosure foldClosure(const BandedView &v, int top = SuperblockGeometry<N, Rho, Depth, Padding>::Count)
+    template <class Real, int N, int Rho, int Depth, int W>
+    ViewClosure condensedClosure(const BandedView &v, int top = SuperblockGeometry<N, Rho, Depth>::Count)
     {
-        using Chain = BandedViewChain<Step, N, Rho, Depth, Padding>;
+        using Recursion = BandedSpectralRiccati<N, Rho, Depth>;
         struct Work
         {
             TeamMatrix<Real, Rho * 3 * N, N, W> modes;
             TeamMatrix<Real, 3 * N, N, W> effective;
-            TeamMatrix<Real, 2 * N, 2 * N * Rho, W> maps;
-            typename Chain::template Work<Real, W> chain;
-            explicit Work(TeamArena<W> &arena) : modes(arena), effective(arena), maps(arena), chain(arena) {}
+            TeamMatrix<Real, 2 * N * Rho, 2 * N, W> maps;
+            typename Recursion::template Work<Real, W> recursion;
+            explicit Work(TeamArena<W> &arena) : modes(arena), effective(arena), maps(arena), recursion(arena) {}
         };
         const auto work = std::make_unique<HostWork<Work, W>>();
-        const std::vector<Real> coefficients = legendreOperatorTable<Real>({Rho, Depth}, Depth);
+        const std::vector<Real> operators = legendreOperatorTable<Real>({Rho, Depth}, Depth);
         const LocalModes<Real, N, Rho, W> modes{(*work)->modes.tile()};
         loadModes(v, modes);
         const LocalModes<const Real, N, Rho, W> local = modes;
         const HamiltonianView<N, Real, W> effective{(*work)->effective.tile()};
-        Chain::condense(Team<W>{0}, LegendreOperators<Real, Rho, Depth>{coefficients.data()}, local, Real(v.tau), top,
-                        (*work)->chain, effective, (*work)->maps.tile());
-        ViewClosure out{Dense(2 * N, 2 * N), denseTile((*work)->maps.tile())};
+        Recursion::condense(Team<W>{0}, LegendreOperators<Real, Rho, Depth>{operators.data()}, local, Real(v.tau), top,
+                            (*work)->recursion, effective, (*work)->maps.tile());
+        ViewClosure out{Dense(2 * N, 2 * N), denseTile((*work)->maps.tile()).transpose()};
         const Dense drift = denseTile(effective.drift());
         out.effective << drift, -denseTile(effective.authority()), -denseTile(effective.curvature()),
             -drift.transpose();
         return out;
     }
 
-    inline void expectClosure(const ViewClosure &chain, const ViewClosure &dense, double tau, double tolerance)
+    inline void expectClosure(const ViewClosure &recursion, const ViewClosure &dense, double tau, double tolerance)
     {
         const Dense p = representativeHessian(int(dense.effective.rows()) / 2, 3);
-        EXPECT_LT(relativeError(chain.effective, dense.effective), tolerance);
-        EXPECT_LT(relativeError(chain.maps, dense.maps), tolerance);
-        EXPECT_LT(relativeError(closedAt(chain, tau, p), closedAt(dense, tau, p)), tolerance);
+        EXPECT_LT(relativeError(recursion.effective, dense.effective), tolerance);
+        EXPECT_LT(relativeError(recursion.maps, dense.maps), tolerance);
+        EXPECT_LT(relativeError(closedAt(recursion, tau, p), closedAt(dense, tau, p)), tolerance);
     }
 
-    template <class Step, class Real, int N, int Rho, int Depth, int Padding, int W>
-    void expectFoldMatchesDense(double tolerance)
+    template <class Real, int N, int Rho, int Depth, int W>
+    void expectClosureMatchesDense(double tolerance)
     {
         for (Curvature curvature : {Curvature::Definite, Curvature::Indefinite, Curvature::Singular})
             for (double stiffness : {1.0, 10.0})
@@ -114,8 +114,7 @@ namespace sre::test
                 SCOPED_TRACE(testing::Message() << "n " << N << " rho " << Rho << " s_j " << Depth << " W " << W
                                                 << " stiffness " << stiffness);
                 const BandedView v = makeBandedView(N, Rho, stiffness, curvature, 17 * Rho + Depth);
-                expectClosure(foldClosure<Step, Real, N, Rho, Depth, Padding, W>(v), denseClosure(v, Depth), v.tau,
-                              tolerance);
+                expectClosure(condensedClosure<Real, N, Rho, Depth, W>(v), denseClosure(v, Depth), v.tau, tolerance);
             }
     }
 } // namespace sre::test

@@ -1,17 +1,17 @@
 #pragma once
 
-#include "sre/banded/banded_view_chain.cuh"
+#include "sre/banded/banded_spectral_riccati.cuh"
 #include "sre/banded/depth_bound.hpp"
 #include "sre/lattice/view_fields.cuh"
 #include "sre/team/team_triple.cuh"
 
 namespace sre
 {
-    template <class Real, class Step, int N, int Rho, int Depth, int Padding, class KrylovReal = double>
+    template <class Real, int N, int Rho, int Depth, class KrylovReal = double>
     struct CondenseViews
     {
         static constexpr bool PerView = true;
-        using Chain = BandedViewChain<Step, N, Rho, Depth, Padding>;
+        using Recursion = BandedSpectralRiccati<N, Rho, Depth>;
         using Fields = ViewFields<Real, N, Rho, KrylovReal>;
         using Operators = LegendreOperators<Real, Rho, Depth>;
         Fields fields;
@@ -23,9 +23,9 @@ namespace sre
         {
             TeamMatrix<Real, Rho * 3 * N, N, W> modes;
             TeamMatrix<Real, 3 * N, N, W> effective;
-            TeamMatrix<Real, 2 * N, 2 * N * Rho, W> maps;
-            typename Chain::template Work<Real, W> chain;
-            SRE_HD explicit Work(TeamArena<W> &arena) : modes(arena), effective(arena), maps(arena), chain(arena) {}
+            TeamMatrix<Real, 2 * N * Rho, 2 * N, W> maps;
+            typename Recursion::template Work<Real, W> recursion;
+            SRE_HD explicit Work(TeamArena<W> &arena) : modes(arena), effective(arena), maps(arena), recursion(arena) {}
         };
 
         template <int W>
@@ -36,8 +36,8 @@ namespace sre
             const LocalModes<const Real, N, Rho, W> local = modes;
             const HamiltonianView<N, Real, W> effective{work.effective.tile()};
             fields.localModes(team, b, j, modes);
-            Chain::condense(team, Operators{operator_tables + long(c) * Operators::Size}, local, fields.tau(b, j),
-                            FixedCandidateDepths<Rho, Depth>::top(c), work.chain, effective, work.maps.tile());
+            Recursion::condense(team, Operators{operator_tables + long(c) * Operators::Size}, local, fields.tau(b, j),
+                                FixedCandidateDepths<Rho, Depth>::top(c), work.recursion, effective, work.maps.tile());
             fields.store(team, b, j, effective, work.maps.tile());
         }
     };

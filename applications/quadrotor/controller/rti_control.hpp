@@ -17,13 +17,6 @@ namespace sre::quadrotor
         int krylov_max_iterations = 64;
     };
 
-    // Local degree sweeps use either the 2n x 2n symplectic resolvent step (26) or the n x n Riccati-Kalman step (22).
-    enum class ChainForm
-    {
-        Resolvent,
-        RiccatiKalman,
-    };
-
     struct RtiTick
     {
         FeedbackPolicy policy;
@@ -42,6 +35,6 @@ namespace sre::quadrotor
 
     class WindowReference;
 
-    std::unique_ptr<RtiControl> makeRtiController(int rho, int depth, ChainForm form, const Constants &constants,
+    std::unique_ptr<RtiControl> makeRtiController(int rho, int depth, const Constants &constants,
                                                   const ControllerSettings &settings, const WindowReference &reference);
 } // namespace sre::quadrotor

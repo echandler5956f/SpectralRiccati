@@ -7,12 +7,6 @@
 #include <string>
 #include <tuple>
 
-namespace sre
-{
-    struct ResolventStep;
-    struct RiccatiKalmanStep;
-} // namespace sre
-
 namespace sre::quadrotor
 {
     template <int Rho, int Depth>
@@ -23,14 +17,12 @@ namespace sre::quadrotor
     using CompiledPairs = std::tuple<@SRE_RTI_PAIR_TYPES@>;
 
     template <class Make>
-    std::unique_ptr<RtiControl> makeCompiledController(int rho, int depth, ChainForm form, Make &&make)
+    std::unique_ptr<RtiControl> makeCompiledController(int rho, int depth, Make &&make)
     {
         std::unique_ptr<RtiControl> controller;
         const auto makeIfRequested = [&]<int Rho, int Depth>(LatticePair<Rho, Depth>)
         {
-            if (rho != Rho || depth != Depth) return;
-            if (form == ChainForm::Resolvent) controller = make.template operator()<Rho, Depth, ResolventStep>();
-            else controller = make.template operator()<Rho, Depth, RiccatiKalmanStep>();
+            if (rho == Rho && depth == Depth) controller = make.template operator()<Rho, Depth>();
         };
         std::apply([&](auto... pair) { (makeIfRequested(pair), ...); }, CompiledPairs{});
         if (!controller)

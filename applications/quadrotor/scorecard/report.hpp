@@ -14,7 +14,7 @@ namespace sre::quadrotor
 
     struct ConfigurationScore
     {
-        std::string configuration, form;
+        std::string configuration;
         std::vector<ProblemScore> problems;
     };
 

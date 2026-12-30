@@ -7,7 +7,7 @@ function(sre_add_cpu_test name)
 endfunction()
 
 sre_add_cpu_test(test_row_kernels test_row_kernels.cpp)
-sre_add_cpu_test(test_view_fold test_view_fold.cpp)
+sre_add_cpu_test(test_banded_spectral_riccati_cpu test_banded_spectral_riccati_cpu.cpp)
 sre_add_cpu_test(test_certificate test_certificate.cpp)
 sre_add_cpu_test(test_lattice test_lattice.cpp)
 sre_add_cpu_test(test_orbit_cpu test_orbit_cpu.cpp)

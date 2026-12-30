@@ -27,38 +27,31 @@ namespace sre::quadrotor
             return x;
         }
 
-        double trackingError(ChainForm form, int stages, int threads)
+        double trackingError(int stages, int threads)
         {
             const Constants c = paperConstants();
             HostFourierWindow window;
             const std::unique_ptr<RtiControl> controller =
-                makeCpuRtiController(2, 16, form, c, flightSettings(stages), window, threads);
+                makeCpuRtiController(2, 16, c, flightSettings(stages), window, threads);
             const FlightRecord flight = fly(*controller, window, c, loop(), 0.0, referenceState(c, 0.0));
             return std::sqrt(flight.squared_error / flight.samples);
         }
     } // namespace
 
-    TEST(CpuRti, BothChainStepsTrackTheReference)
+    TEST(CpuRti, TracksTheReference)
     {
-        constexpr double kTrackingBound = 1e-6, kFormAgreement = 1e-9;
-        const double riccati_kalman = trackingError(ChainForm::RiccatiKalman, 48, 4),
-                     resolvent = trackingError(ChainForm::Resolvent, 48, 4);
-        EXPECT_LT(riccati_kalman, kTrackingBound);
-        EXPECT_NEAR(resolvent, riccati_kalman, kFormAgreement);
+        constexpr double kTrackingBound = 1e-6;
+        EXPECT_LT(trackingError(48, 4), kTrackingBound);
     }
 
-    TEST(CpuRti, ThreadsKeepEveryDigit)
-    {
-        EXPECT_EQ(trackingError(ChainForm::RiccatiKalman, 16, 1), trackingError(ChainForm::RiccatiKalman, 16, 4));
-    }
+    TEST(CpuRti, ThreadsKeepEveryDigit) { EXPECT_EQ(trackingError(16, 1), trackingError(16, 4)); }
 
     TEST(CpuRti, CommandsIgnoreTheMeasuredSign)
     {
         const Constants c = paperConstants();
         HostFourierWindow window;
         window.set(loop());
-        const auto controller = [&]
-        { return makeCpuRtiController(2, 16, ChainForm::RiccatiKalman, c, flightSettings(16), window, 1); };
+        const auto controller = [&] { return makeCpuRtiController(2, 16, c, flightSettings(16), window, 1); };
         const std::unique_ptr<RtiControl> plain = controller(), alternating = controller();
         for (int tick = 0; tick < 200; ++tick)
         {

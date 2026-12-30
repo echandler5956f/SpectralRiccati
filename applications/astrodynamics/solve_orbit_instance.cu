@@ -2,7 +2,6 @@
 #include "orbit_instances.hpp"
 #include "orbit_transfer.cuh"
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/legendre/gauss_legendre_rule.hpp"
 #include "sre/runtime/batch_storage.hpp"
 #include "sre/sqp/newton_sqp.cuh"
@@ -54,8 +53,7 @@ namespace
         settings.krylov_tolerance = krylov_tolerance;
         settings.krylov_max_iterations = argc > 4 ? std::atoi(argv[4]) : 3000;
         settings.krylov_cycle_length = cycleLength(s);
-        NewtonSqp<OrbitTransfer, kRho, kDepth, ResolventStep, LatticeReal, double, false> sqp(geometry, *transform, 1,
-                                                                                              settings, data);
+        NewtonSqp<OrbitTransfer, kRho, kDepth, LatticeReal, double, false> sqp(geometry, *transform, 1, settings, data);
         std::vector<double> nodes(s);
         SRE_CUDA(cudaMemcpy(nodes.data(), rule.get_nodes(), s * sizeof(double), cudaMemcpyDeviceToHost));
         const astrodynamics::ColdStart start = astrodynamics::coldStart(data, nodes);

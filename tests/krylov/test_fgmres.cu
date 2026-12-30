@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/collocation/collocation_operator.cuh"
 #include "sre/krylov/fgmres.cuh"
 #include "sre/krylov/fgmres_storage.cuh"
@@ -122,7 +121,7 @@ namespace sre
             }
 
         private:
-            using Lattice = LatticePhases<N, Rho, 4, ResolventStep>;
+            using Lattice = LatticePhases<N, Rho, 4>;
             Lattice lattice() const
             {
                 return lattice_.phases(hamiltonians_.data(), horizons_.data(), terminal_.data(), false);
@@ -136,7 +135,7 @@ namespace sre
             GridMapping map_;
             BatchStorage<CollocationScratch<N>> collocation_scratch_;
             CollocationOperator<N> collocation_{};
-            SpectralRiccatiLattice<N, Rho, 4, ResolventStep> lattice_;
+            SpectralRiccatiLattice<N, Rho, 4> lattice_;
             DeviceBuffer<double> rhs_, solution_;
         };
 

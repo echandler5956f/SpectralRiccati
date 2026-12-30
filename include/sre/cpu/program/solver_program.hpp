@@ -1,6 +1,5 @@
 #pragma once
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/cpu/program/solver_interface.hpp"
 #include "sre/cpu/runtime/host_arrays.hpp"
 #include "sre/cpu/sqp/cpu_newton_sqp.hpp"
@@ -13,7 +12,10 @@
 
 namespace sre::cpu
 {
-    template <class P, int Rho, int Depth, class Step, class LatticeReal, class K>
+    // CpuSolverProgram hides a problem's CpuNewtonSqp instance behind the plain C table CpuSolverInterface, so a
+    // shared library compiled at runtime by the user's C++ compiler can load into Python even if their C++ standard
+    // libraries differ.
+    template <class P, int Rho, int Depth, class LatticeReal, class K>
     class CpuSolverProgram
     {
     public:
@@ -71,7 +73,7 @@ namespace sre::cpu
         }
 
         HostArrays<Parameters> parameters_;
-        CpuNewtonSqp<P, Rho, Depth, Step, LatticeReal, K> sqp_;
+        CpuNewtonSqp<P, Rho, Depth, LatticeReal, K> sqp_;
         SolverFields fields_{};
     };
 } // namespace sre::cpu

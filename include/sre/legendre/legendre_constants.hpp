@@ -6,7 +6,7 @@
 
 namespace sre
 {
-    // The coupling weight zeta_k enters both the tridiagonal Legendre integration matrix X in (8) and the Jacobi
+    // The coupling weight ζ_k enters both the tridiagonal Legendre integration matrix X in (8) and the Jacobi
     // multiplication matrix J in (41).
     template <class Real>
     SRE_HD Real integrationWeight(int k)

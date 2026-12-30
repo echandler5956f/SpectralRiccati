@@ -1,4 +1,3 @@
-#include "sre/chain/chain_steps.cuh"
 #include "sre/lattice/spectral_riccati_lattice.cuh"
 #include "sre/mapping/grid_mapping.cuh"
 #include "sre/runtime/batch_storage.hpp"
@@ -21,7 +20,7 @@ namespace sre
         constexpr int kStages = 64;
         constexpr double kDegeneracyMargin = 1e-2;
 
-        template <int N, int Rho, int Depth, class Step, class Real>
+        template <int N, int Rho, int Depth, class Real>
         std::vector<long long> latticeMorse(const std::vector<InertiaProblem<N>> &problems, int s)
         {
             const test::ReferenceTransform transform(s, Rho);
@@ -32,7 +31,7 @@ namespace sre
             horizons.upload(data.horizons);
             terminal.upload(data.terminal_hessians);
             const int batch = int(problems.size());
-            const SpectralRiccatiLattice<N, Rho, Depth, Step, Real> storage(transform.get_geometry(), batch);
+            const SpectralRiccatiLattice<N, Rho, Depth, Real> storage(transform.get_geometry(), batch);
             const auto lattice = storage.phases(hamiltonians.data(), horizons.data(), terminal.data(), false);
             GridMapping map(batch, transform);
             for (int repeat = 0; repeat < 2; ++repeat) map.on(nullptr, {}, [&] { lattice.factor(map); });
@@ -49,13 +48,13 @@ namespace sre
             return count;
         }
 
-        template <int N, int Rho, int Depth, class Step, class Real>
-        void expectCollocatedCounts(const char *form)
+        template <int N, int Rho, int Depth, class Real>
+        void expectCollocatedCounts(const char *lattice_name)
         {
             const std::vector<InertiaProblem<N>> problems = test::mixedInertiaProblems<N>();
             const test::ReferenceRule rule = test::referenceRule(kStages);
-            const std::vector<long long> lattice = latticeMorse<N, Rho, Depth, Step, Real>(problems, kStages);
-            std::printf("N = %d, %s:", N, form);
+            const std::vector<long long> lattice = latticeMorse<N, Rho, Depth, Real>(problems, kStages);
+            std::printf("N = %d, %s:", N, lattice_name);
             for (std::size_t b = 0; b < problems.size(); ++b)
             {
                 const int collocated = stableCollocatedMorse(problems[b], rule);
@@ -65,20 +64,19 @@ namespace sre
             std::printf(" (lattice/collocated)\n");
         }
 
-        TEST(LatticeInertia, GsrFormsCountTheCollocatedMorseIndex)
+        TEST(LatticeInertia, CountsTheCollocatedMorseIndex)
         {
-            expectCollocatedCounts<2, 2, 2, ResolventStep, float>("resolvent (2, 2) FP32");
-            expectCollocatedCounts<6, 2, 2, ResolventStep, float>("resolvent (2, 2) FP32");
-            expectCollocatedCounts<8, 2, 2, ResolventStep, float>("resolvent (2, 2) FP32");
+            expectCollocatedCounts<2, 2, 2, float>("(2, 2) FP32");
+            expectCollocatedCounts<6, 2, 2, float>("(2, 2) FP32");
+            expectCollocatedCounts<8, 2, 2, float>("(2, 2) FP32");
         }
 
-        TEST(LatticeInertia, EveryFormAndPrecisionCounts)
+        TEST(LatticeInertia, EveryPrecisionCounts)
         {
-            expectCollocatedCounts<6, 2, 2, RiccatiKalmanStep, float>("Riccati-Kalman (2, 2) FP32");
-            expectCollocatedCounts<6, 3, 8, ResolventStep, double>("resolvent (3, 8) FP64");
-            expectCollocatedCounts<6, 2, 2, ResolventStep, double>("resolvent (2, 2) FP64");
-            expectCollocatedCounts<2, 2, 2, ResolventStep, double>("resolvent (2, 2) FP64");
-            expectCollocatedCounts<6, 2, 2, ResolventStep, DoubleFloat>("resolvent (2, 2) double-float");
+            expectCollocatedCounts<6, 3, 8, double>("(3, 8) FP64");
+            expectCollocatedCounts<6, 2, 2, double>("(2, 2) FP64");
+            expectCollocatedCounts<2, 2, 2, double>("(2, 2) FP64");
+            expectCollocatedCounts<6, 2, 2, DoubleFloat>("(2, 2) double-float");
         }
 
         // Scaling state curvature by c and control authority by 1 / c leaves the Morse index invariant. Separating P_j
@@ -87,7 +85,7 @@ namespace sre
         {
             constexpr int N = 6;
             const std::vector<InertiaProblem<N>> problems = test::mixedInertiaProblems<N>();
-            const std::vector<long long> reference = latticeMorse<N, 2, 2, ResolventStep, float>(problems, kStages);
+            const std::vector<long long> reference = latticeMorse<N, 2, 2, float>(problems, kStages);
             for (double scale : {1e-4, 1e4})
             {
                 std::vector<InertiaProblem<N>> scaled;
@@ -100,7 +98,7 @@ namespace sre
                                           return h;
                                       },
                                       p.tau, scale * p.terminal_hessian});
-                const std::vector<long long> counts = latticeMorse<N, 2, 2, ResolventStep, float>(scaled, kStages);
+                const std::vector<long long> counts = latticeMorse<N, 2, 2, float>(scaled, kStages);
                 EXPECT_EQ(counts, reference) << "scale " << scale;
             }
         }
@@ -121,7 +119,7 @@ namespace sre
                                         return h;
                                     },
                                     finite.tau, finite.terminal_hessian});
-            for (long long index : latticeMorse<N, 2, 2, ResolventStep, float>(problems, Stages))
+            for (long long index : latticeMorse<N, 2, 2, float>(problems, Stages))
                 EXPECT_TRUE(nonFiniteMorse(index)) << index;
         }
 
@@ -136,7 +134,7 @@ namespace sre
                                                              test::rotatedOscillators<N>(frequencies, 1.0, 7),
                                                              test::rotatedOscillators<N>(frequencies, 1.0, 8)};
             const int expected = test::oscillatorMorse(frequencies, 1.0);
-            const std::vector<long long> lattice = latticeMorse<N, 2, 2, ResolventStep, float>(problems, Stages);
+            const std::vector<long long> lattice = latticeMorse<N, 2, 2, float>(problems, Stages);
             std::printf("N = %d, s = 16, views with conjugate points:", N);
             for (std::size_t b = 0; b < problems.size(); ++b)
             {
@@ -183,7 +181,7 @@ namespace sre
             }
             std::vector<InertiaProblem<N>> problems;
             for (double d : offsets) problems.push_back(test::shiftedLtv<N>(seed, horizon, crossing + d));
-            const std::vector<long long> lattice = latticeMorse<N, 2, 2, ResolventStep, float>(problems, kStages);
+            const std::vector<long long> lattice = latticeMorse<N, 2, 2, float>(problems, kStages);
             double inside = 0.0;
             for (std::size_t i = 0; i < offsets.size(); ++i)
             {

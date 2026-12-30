@@ -1,6 +1,5 @@
 #include "pendulum.cuh"
 
-#include "sre/chain/chain_steps.cuh"
 #include "sre/legendre/gauss_legendre_rule.hpp"
 #include "sre/legendre/legendre_transform.hpp"
 #include "sre/sqp/newton_sqp.cuh"
@@ -18,8 +17,7 @@ namespace
 {
     using sre::bench::Pendulum;
     constexpr int kDepth = 2;
-    template <class Step>
-    using Sqp = sre::NewtonSqp<Pendulum, 2, kDepth, Step, float>;
+    using Sqp = sre::NewtonSqp<Pendulum, 2, kDepth, float>;
 
     constexpr double kHorizon = 5.0;
     constexpr double kDamping = 0.15;
@@ -110,8 +108,7 @@ namespace
     }
 
     template <class S>
-    void report(const char *name, const char *form, int batch, double milliseconds, const S &sqp,
-                const sre::SqpSettings &settings)
+    void report(const char *name, int batch, double milliseconds, const S &sqp, const sre::SqpSettings &settings)
     {
         const std::vector<double> history = sqp.downloadHistory();
         const std::vector<int> iterations = sqp.downloadIterations();
@@ -131,9 +128,9 @@ namespace
             ++statuses[int(row[sre::kHistoryStatus])];
         }
         const int longest = *std::max_element(iterations.begin(), iterations.end());
-        std::printf("%-9s %-14s batch %5d  %8.3f ms  %2d steps  %7.3f ms/step  Krylov %4.1f (max %2d)  "
+        std::printf("%-9s batch %5d  %8.3f ms  %2d steps  %7.3f ms/step  Krylov %4.1f (max %2d)  "
                     "backtracked %5.1f%%  converged/capped/diverged %d/%d/%d\n",
-                    name, form, batch, milliseconds, longest, milliseconds / longest, krylov / steps, krylov_max,
+                    name, batch, milliseconds, longest, milliseconds / longest, krylov / steps, krylov_max,
                     100.0 * backtracked / steps, statuses[sre::kSqpConverged], statuses[sre::kSqpCapped],
                     statuses[sre::kSqpDiverged]);
     }
@@ -165,7 +162,7 @@ int main(int argc, char **argv)
         const char *name;
         Seeds kind;
     } sets[] = {{"swing-up", Seeds::kSwingUp}, {"regulate", Seeds::kRegulate}, {"outlier", Seeds::kOutlier}};
-    const auto run = [&]<class Step>(const char *form, const auto &set, int batch)
+    const auto run = [&](const auto &set, int batch)
     {
         sre::SqpSettings settings;
         settings.max_iterations = steps;
@@ -180,17 +177,13 @@ int main(int argc, char **argv)
             settings.defect_tolerance = settings.stationarity_tolerance = kTolerance;
             settings.max_backtracks = kMaxBacktracks;
         }
-        Sqp<Step> sqp(geometry, *transform, batch, settings, data);
+        Sqp sqp(geometry, *transform, batch, settings, data);
         sre::upload(sqp.get_storage().horizons, std::vector<double>(batch, kHorizon));
         const double milliseconds = medianMilliseconds(sqp, seeds(set.kind, batch, nodes), stream);
-        report(set.name, form, batch, milliseconds, sqp, settings);
+        report(set.name, batch, milliseconds, sqp, settings);
     };
     for (const auto &set : sets)
-        for (int batch : batches)
-        {
-            run.template operator()<sre::ResolventStep>("resolvent", set, batch);
-            run.template operator()<sre::RiccatiKalmanStep>("riccati-kalman", set, batch);
-        }
+        for (int batch : batches) run(set, batch);
     SRE_CUDA(cudaStreamDestroy(stream));
     return 0;
 }
