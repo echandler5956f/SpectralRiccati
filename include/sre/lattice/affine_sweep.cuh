@@ -137,9 +137,9 @@ namespace sre
         }
     };
 
-    inline constexpr int kThreadChainStates = 4;
+    inline constexpr int kThreadSweepStates = 4;
     template <int N>
-    inline constexpr int AffineChainWidth = N <= kThreadChainStates ? 1
+    inline constexpr int AffineSweepWidth = N <= kThreadSweepStates ? 1
                                             : N <= 8                ? 8
                                             : N <= 16               ? 16
                                                                     : 32;

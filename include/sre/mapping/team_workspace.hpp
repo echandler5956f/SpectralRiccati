@@ -78,7 +78,7 @@ namespace sre
             body();
         }
         template <class Body>
-        SRE_HD void chain(int, const Condition &, Body &&body)
+        SRE_HD void repeat(int, const Condition &, Body &&body)
         {
             body(0);
         }

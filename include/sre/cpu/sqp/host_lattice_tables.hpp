@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sre/banded/candidate_coefficients.hpp"
+#include "sre/banded/candidate_operators.hpp"
 #include "sre/banded/depth_bound_table.hpp"
 #include "sre/collocation/node_geometry.hpp"
 #include "sre/lattice/lattice_phases.cuh"
@@ -21,7 +21,7 @@ namespace sre::cpu
             : shape_(batch, geometry.stages), plan_(batch, shape_.views, shape_.views),
               view_widths_(geometry.view_widths), stencil_first_(shape_.views),
               stencil_weights_(std::size_t(Rho) * Nodes * shape_.views),
-              coefficients_(candidateCoefficients<Real>(Rho, Depth)), bounds_(depthBoundTable({{Rho, Depth}}))
+              operators_(candidateOperators<Real>(Rho, Depth)), bounds_(depthBoundTable({{Rho, Depth}}))
         {
             for (int v = 0; v < shape_.views; ++v)
             {
@@ -41,7 +41,7 @@ namespace sre::cpu
                     view_widths_,
                     stencil_first_.data(),
                     stencil_weights_.data(),
-                    coefficients_.data(),
+                    operators_.data(),
                     bounds_.data()};
         }
 
@@ -52,7 +52,7 @@ namespace sre::cpu
         const double *view_widths_;
         std::vector<int> stencil_first_;
         std::vector<double> stencil_weights_;
-        std::vector<Real> coefficients_;
+        std::vector<Real> operators_;
         std::vector<float> bounds_;
     };
 } // namespace sre::cpu

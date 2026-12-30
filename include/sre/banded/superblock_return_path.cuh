@@ -14,7 +14,7 @@ namespace sre
         // A superblock of one unpadded slot has no shifts, so its return path is the block from above.
         static constexpr bool Dense = P == N;
 
-        ChainCoefficients<Real, Rho, Depth> coefficients;
+        LegendreOperators<Real, Rho, Depth> coefficients;
         int superblock;
         Real tau;
         bool has_above;
@@ -83,7 +83,8 @@ namespace sre
             Geometry::forHeldSlots(superblock,
                                    [&](int slot, int mode)
                                    {
-                                       if (slot > 0) visit(slot * N, (slot - 1) * N, tau * coefficients.weight(mode));
+                                       if (slot > 0)
+                                           visit(slot * N, (slot - 1) * N, tau * coefficients.integrationWeight(mode));
                                    });
         }
     };

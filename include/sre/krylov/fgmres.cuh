@@ -89,7 +89,7 @@ namespace sre
         {
             map.control(FgmresCycleStart<K>{a}, stepping);
             map.threads(fieldRuns<K>(a.length), ScaledField<K>{a.length, a.inverse_norms, a.residual, a.basis});
-            map.chain(a.cycle_length, stepping, [&](int j) { position(map, operators, j, stepping); });
+            map.repeat(a.cycle_length, stepping, [&](int j) { position(map, operators, j, stepping); });
             map.control(FgmresBackSolve<K>{a});
             map.threads(fieldRuns<K>(a.length), Correction<K>{a.length, a.stride, a.cycle_length + 1, a.steps,
                                                               a.directions, a.coefficients, a.correction, solution});

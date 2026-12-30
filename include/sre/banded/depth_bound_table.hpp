@@ -1,7 +1,7 @@
 #pragma once
 
-#include "sre/banded/chain_coefficient_table.hpp"
 #include "sre/banded/depth_bound.hpp"
+#include "sre/banded/legendre_operator_table.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -29,12 +29,12 @@ namespace sre
             if (m < 0 || j < 0 || m >= rows || j >= rows || std::abs(j - m) > k) return 0.0L;
             return std::fabs(band[(k * rows + m) * band_width + j - m + rho - 1]);
         };
-        auto weight = [](int m) { return 0.5L / std::sqrt(4.0L * m * m - 1.0L); };
+        auto zeta = [](int m) { return 0.5L / std::sqrt(4.0L * m * m - 1.0L); };
         auto product = [&](auto entry, int k, int m, int l, int inner, auto accepts)
         {
             long double sum = 0.0L;
-            if (l >= 2 && accepts(m, l - 1, k)) sum += entry(k, m, l - 1) * weight(l);
-            if (l + 1 <= inner && accepts(m, l + 1, k)) sum += entry(k, m, l + 1) * weight(l + 1);
+            if (l >= 2 && accepts(m, l - 1, k)) sum += entry(k, m, l - 1) * zeta(l);
+            if (l + 1 <= inner && accepts(m, l + 1, k)) sum += entry(k, m, l + 1) * zeta(l + 1);
             return sum;
         };
         auto infiniteEntry = [&](int k, int m, int j) { return absolute(infinite, section, k, m, j); };
@@ -61,14 +61,14 @@ namespace sre
                             product(truncatedEntry, k, m, l, last_mode, shared),
                             product(truncatedEntry, k, m, l, last_mode, notShared),
                             product(infiniteEntry, k, m, l, last_mode, notShared) +
-                                (l == last_mode ? infiniteEntry(k, m, depth) * weight(depth) : 0.0L)};
+                                (l == last_mode ? infiniteEntry(k, m, depth) * zeta(depth) : 0.0L)};
                         for (int kind = 0; kind < Kinds; ++kind)
                             table[layout.blockAt(k, candidate, Majorant(kind), m, l)] = upwardFloat(values[kind]);
                     }
         }
         for (int l = 1; l <= rho; ++l)
             for (int k = 0; k < rho; ++k) table[layout.lowAt(l) + k] = upwardFloat(infiniteEntry(k, l, 1));
-        for (int m = 1; m <= layout.weights(); ++m) table[layout.weightAt(m)] = upwardFloat(weight(m));
+        for (int m = 1; m <= layout.zetaEntries(); ++m) table[layout.zetaAt(m)] = upwardFloat(zeta(m));
         for (int k = 0; k < rho; ++k) table[layout.growthAt(k)] = upwardFloat((2 * k + 1) * std::sqrt(2.0L * k + 1));
         return table;
     }

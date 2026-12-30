@@ -30,7 +30,7 @@ namespace sre
     struct DepthCertificate
     {
         using Tables = DepthBoundTables<Rho, Depth>;
-        using Candidates = DepthCandidates<Rho, Depth>;
+        using Candidates = FixedCandidateDepths<Rho, Depth>;
         static constexpr int Pair = 2 * N, Dense = Pair * Pair;
         static_assert(Pair < 2048, "kProductRounding assumes Pair u < 2^-13");
         // In FP32, squaring M^T M incurs at most kProductRounding ||M||_F^2 + kUnderflow Frobenius rounding error,

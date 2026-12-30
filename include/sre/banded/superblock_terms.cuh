@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sre/banded/chain_coefficients.hpp"
+#include "sre/banded/legendre_operators.hpp"
 #include "sre/banded/superblock_geometry.hpp"
 #include "sre/team/team_hamiltonian.cuh"
 
@@ -27,7 +27,7 @@ namespace sre
 
     // In (42), block (row_mode, column_mode) of Omega accumulates sum_k P_k(J)_{row, column} H_tilde_k.
     template <int Rho, int Depth, class Real, int N, class Out, int... K, int W>
-    SRE_HD_PART void addModesInPass(const Team<W> &team, ChainCoefficients<Real, Rho, Depth> coefficients,
+    SRE_HD_PART void addModesInPass(const Team<W> &team, LegendreOperators<Real, Rho, Depth> coefficients,
                                     LocalModes<const Real, N, Rho, W> modes, int row_mode, int column_mode, int block,
                                     Out out, std::integer_sequence<int, K...>)
     {
@@ -38,7 +38,7 @@ namespace sre
     }
 
     template <int N, int Rho, int Depth, class Real, int W>
-    SRE_HD void addMeanData(const Team<W> &team, ChainCoefficients<Real, Rho, Depth> coefficients,
+    SRE_HD void addMeanData(const Team<W> &team, LegendreOperators<Real, Rho, Depth> coefficients,
                             LocalModes<const Real, N, Rho, W> modes, HamiltonianView<N, Real, W> hamiltonian)
     {
         for (int block = 0; block < 3; ++block)
@@ -48,7 +48,7 @@ namespace sre
     }
 
     template <int N, int Rho, int Depth, int Padding, class Real, int W>
-    SRE_HD void addSuperblockData(const Team<W> &team, ChainCoefficients<Real, Rho, Depth> coefficients,
+    SRE_HD void addSuperblockData(const Team<W> &team, LegendreOperators<Real, Rho, Depth> coefficients,
                                   LocalModes<const Real, N, Rho, W> modes, int superblock,
                                   HamiltonianView<SuperblockGeometry<N, Rho, Depth, Padding>::Padded, Real, W> data)
     {
@@ -76,7 +76,7 @@ namespace sre
     template <int N, int Rho, int Depth, int Padding, bool First, class Real, int Columns, int Stride, bool Padded,
               int W>
     SRE_HD void superblockCoupling(
-        const Team<W> &team, ChainCoefficients<Real, Rho, Depth> coefficients, LocalModes<const Real, N, Rho, W> modes,
+        const Team<W> &team, LegendreOperators<Real, Rho, Depth> coefficients, LocalModes<const Real, N, Rho, W> modes,
         int superblock,
         Tile<Real, SuperblockGeometry<N, Rho, Depth, Padding>::Size, Columns, Stride, false, Padded> coupling)
     {

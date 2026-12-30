@@ -19,7 +19,7 @@ namespace
 {
     using sre::test::Real;
 
-    constexpr double kChainTolerance = 2e-14;
+    constexpr double kTransformTolerance = 2e-14;
     constexpr int Fields = 5;
     constexpr int SpotNodes = 48;
 
@@ -93,7 +93,7 @@ namespace
                 const Real reference = cosineSeriesAtNode(coefficients.data() + static_cast<std::size_t>(f) * stages,
                                                           stages, j, offsets[j]);
                 EXPECT_NEAR(computed[static_cast<std::size_t>(f) * stages + j], static_cast<double>(reference),
-                            kChainTolerance * rms)
+                            kTransformTolerance * rms)
                     << "node " << j << ", field " << f;
             }
         }
@@ -135,7 +135,7 @@ namespace
                 right += static_cast<Real>(x[at]) * gsy[at];
                 scale += std::fabs(x[at] * gsy[at]);
             }
-            EXPECT_LT(static_cast<double>(std::fabs(left - right) / scale), kChainTolerance) << "field " << f;
+            EXPECT_LT(static_cast<double>(std::fabs(left - right) / scale), kTransformTolerance) << "field " << f;
         }
     }
 

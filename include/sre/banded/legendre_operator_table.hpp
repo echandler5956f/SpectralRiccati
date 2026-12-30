@@ -1,6 +1,6 @@
 #pragma once
 
-#include "sre/banded/chain_coefficients.hpp"
+#include "sre/banded/legendre_operators.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +13,7 @@ namespace sre
     inline std::vector<long double> legendreJacobiBand(int depth, int rows, int rho)
     {
         const int band = 2 * rho - 1;
-        auto weight = [](int k) { return 0.5L / std::sqrt(4.0L * k * k - 1.0L); };
+        auto zeta = [](int k) { return 0.5L / std::sqrt(4.0L * k * k - 1.0L); };
         std::vector<long double> polynomials(std::size_t(rho) * rows * band, 0.0L);
         auto entry = [&](int k, int m, int l) -> long double &
         { return polynomials[(k * rows + m) * band + l - m + rho - 1]; };
@@ -25,16 +25,16 @@ namespace sre
                 for (int l = std::max(0, m - k - 1); l <= std::min(depth - 1, m + k + 1); ++l)
                 {
                     long double sum = 0;
-                    if (m > 0) sum += m * weight(m) * value(k, m - 1, l);
-                    if (m + 1 < depth) sum += (m + 1) * weight(m + 1) * value(k, m + 1, l);
-                    if (k > 0) sum -= k * weight(k) * value(k - 1, m, l);
-                    entry(k + 1, m, l) = sum / ((k + 1) * weight(k + 1));
+                    if (m > 0) sum += m * zeta(m) * value(k, m - 1, l);
+                    if (m + 1 < depth) sum += (m + 1) * zeta(m + 1) * value(k, m + 1, l);
+                    if (k > 0) sum -= k * zeta(k) * value(k - 1, m, l);
+                    entry(k + 1, m, l) = sum / ((k + 1) * zeta(k + 1));
                 }
         return polynomials;
     }
 
     template <class Real>
-    std::vector<Real> chainCoefficientTable(const ChainTableLayout &layout, int depth)
+    std::vector<Real> legendreOperatorTable(const LegendreOperatorLayout &layout, int depth)
     {
         std::vector<long double> exact = legendreJacobiBand(depth, layout.depth, layout.rho);
         exact.resize(layout.size(), 0.0L);

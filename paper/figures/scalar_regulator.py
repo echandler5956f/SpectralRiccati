@@ -29,8 +29,8 @@ def spectral_riccati_value(stages, horizon):
     """
     cost = drift = authority = 0.0
     for k in range(stages - 1, -1, -1):
-        weight = (horizon * zeta(k + 1))**2 if k < stages - 1 else 0.0
-        feed, back, echo = weight * cost, weight * authority, weight * drift - (horizon / 2 if k == 0 else 0.0)
+        tau_zeta_squared = (horizon * zeta(k + 1))**2 if k < stages - 1 else 0.0
+        feed, back, echo = tau_zeta_squared * cost, tau_zeta_squared * authority, tau_zeta_squared * drift - (horizon / 2 if k == 0 else 0.0)
         regulated_cost, closed_loop = 1 + feed / (1 + feed), 1 / (1 + feed)
         observation = 1 + echo * closed_loop
         cost = 1 / (observation**2 / regulated_cost + echo**2 * closed_loop + back)

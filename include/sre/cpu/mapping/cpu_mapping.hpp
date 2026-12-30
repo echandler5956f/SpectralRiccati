@@ -110,7 +110,7 @@ namespace sre::cpu
             leave(outer);
         }
         template <class Body>
-        void chain(int count, const Condition &condition, Body &&body)
+        void repeat(int count, const Condition &condition, Body &&body)
         {
             const Condition outer = enter(condition);
             for (int j = 0; j < count && enabled_; ++j, enabled_ = condition.keeps(0)) body(j);

@@ -7,7 +7,7 @@ namespace sre
 {
     // Algorithm 2 selects each view's truncation depth using an upward-rounded FP32 backward-error bound on the
     // condensed mean mode. One pass of data and integration is bounded entrywise by N(J) = sum_k h_k |P_k(J)| kappa,
-    // where h_k bounds local mode k, P_k(J) evaluates (41)-(42), and kappa carries the weights zeta_m of (8). The
+    // where h_k bounds local mode k, P_k(J) evaluates (41)-(42), and kappa carries the weights ζ_m of (8). The
     // truncated and infinite Jacobi matrices yield N^S and N^inf, while N^sh retains the entries on which both agree.
     // Truncation at depth S perturbs the mean mode by at most
     // eps(S) = y^T (N^S - N^sh) z_1 + y^T ((N^inf - N^sh) z + N^inf t). Here y, z_1, and (z, t) solve the systems
@@ -34,7 +34,7 @@ namespace sre
     };
 
     template <int Rho, int Depth>
-    struct DepthCandidates
+    struct FixedCandidateDepths
     {
         static constexpr int Size = CandidateDepths{Rho, Depth}.size(), Bounded = Size - 1;
 
@@ -76,10 +76,10 @@ namespace sre
         SRE_HD constexpr int bandEntries() const { return head() * width(); }
         SRE_HD constexpr int blockEntries() const { return candidates.bounded() * Kinds * block() * block(); }
         SRE_HD constexpr int plane() const { return bandEntries() + blockEntries(); }
-        SRE_HD constexpr int weights() const { return head() + 1; }
+        SRE_HD constexpr int zetaEntries() const { return head() + 1; }
         SRE_HD constexpr int size() const
         {
-            return candidates.rho * plane() + candidates.rho * candidates.rho + weights() + candidates.rho;
+            return candidates.rho * plane() + candidates.rho * candidates.rho + zetaEntries() + candidates.rho;
         }
 
         SRE_HD constexpr int bandAt(int k, int m, int l) const
@@ -92,14 +92,14 @@ namespace sre
             return k * plane() + bandEntries() + ((c * Kinds + int(kind)) * block() + m - edge) * block() + l - edge;
         }
         SRE_HD constexpr int lowAt(int l) const { return candidates.rho * plane() + (l - 1) * candidates.rho; }
-        SRE_HD constexpr int weightAt(int m) const { return lowAt(candidates.rho + 1) + m - 1; }
-        SRE_HD constexpr int growthAt(int k) const { return weightAt(weights() + 1) + k; }
+        SRE_HD constexpr int zetaAt(int m) const { return lowAt(candidates.rho + 1) + m - 1; }
+        SRE_HD constexpr int growthAt(int k) const { return zetaAt(zetaEntries() + 1) + k; }
     };
 
     template <int Rho, int Depth>
     struct DepthBoundTables
     {
-        using Candidates = DepthCandidates<Rho, Depth>;
+        using Candidates = FixedCandidateDepths<Rho, Depth>;
         static constexpr DepthBoundLayout Layout{{Rho, Depth}};
         static constexpr int Half = Layout.half(), Width = Layout.width(), Kinds = DepthBoundLayout::Kinds;
         static constexpr int Block = Layout.block(), Head = Layout.head(), BandEntries = Layout.bandEntries();
@@ -110,7 +110,7 @@ namespace sre
         SRE_HD float band(int k, int e) const { return entries[k * Plane + e]; }
         SRE_HD float block(int k, int e) const { return entries[k * Plane + BandEntries + e]; }
         SRE_HD const float *low(int l) const { return entries + layout().lowAt(l); }
-        SRE_HD float weight(int m) const { return entries[layout().weightAt(m)]; }
+        SRE_HD float zeta(int m) const { return entries[layout().zetaAt(m)]; }
         SRE_HD float growth(int k) const { return entries[layout().growthAt(k)]; }
 
         SRE_HD static constexpr DepthBoundLayout layout() { return {{Rho, Depth}}; }

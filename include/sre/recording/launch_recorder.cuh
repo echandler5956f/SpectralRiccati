@@ -99,7 +99,7 @@ namespace sre
             append(LaunchKind::End);
         }
         template <class Body>
-        __device__ void chain(int count, const Condition &c, Body &&body)
+        __device__ void repeat(int count, const Condition &c, Body &&body)
         {
             for (int j = 0; j < count; ++j) branch(c, [&] { body(j); });
         }

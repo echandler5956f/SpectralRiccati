@@ -40,7 +40,7 @@ namespace sre
 
         // Starting superblock condensation below the top level must match a standalone dense solve truncated at that
         // certified depth.
-        TEST(ViewFold, CertifiedDepthMatchesShorterChain)
+        TEST(ViewFold, CertifiedDepthMatchesShallowerView)
         {
             constexpr int N = 3, Rho = 2, Depth = 16;
             const test::BandedView v = test::makeBandedView(N, Rho, 1.0, test::Curvature::Indefinite, 5);

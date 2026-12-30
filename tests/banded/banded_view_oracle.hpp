@@ -132,15 +132,15 @@ namespace sre::test
             for (int k = 0; k < rho; ++k) out += p[k](m, l) * v.modes[k];
             return out;
         };
-        auto weight = [](int k) { return 0.5 / std::sqrt(4.0 * k * k - 1); };
+        auto zeta = [](int k) { return 0.5 / std::sqrt(4.0 * k * k - 1); };
         Dense system = Dense::Zero(s * pair, s * pair), rhs = Dense::Zero(s * pair, pair * (1 + rho));
         for (int m = 0; m < s; ++m)
         {
             for (int l = 0; l < s; ++l)
             {
                 Dense block = double(m == l) * Dense::Identity(pair, pair);
-                if (l >= 1) block += v.tau * weight(l) * hcal(m, l - 1);
-                if (l + 1 < s) block -= v.tau * weight(l + 1) * hcal(m, l + 1);
+                if (l >= 1) block += v.tau * zeta(l) * hcal(m, l - 1);
+                if (l + 1 < s) block -= v.tau * zeta(l + 1) * hcal(m, l + 1);
                 if (l == 0)
                 {
                     const Dense h = hcal(m, 0);

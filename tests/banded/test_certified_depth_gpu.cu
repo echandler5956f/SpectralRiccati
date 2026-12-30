@@ -1,8 +1,8 @@
 #include "sre/banded/banded_view_chain.cuh"
-#include "sre/banded/chain_coefficient_table.hpp"
+#include "sre/banded/banded_view_team.cuh"
 #include "sre/banded/depth_bound_table.hpp"
 #include "sre/banded/depth_certificate.cuh"
-#include "sre/banded/superblock_team.cuh"
+#include "sre/banded/legendre_operator_table.hpp"
 #include "sre/chain/chain_steps.cuh"
 #include "sre/runtime/device_buffer.hpp"
 #include "sre/team/team_launch.cuh"
@@ -43,7 +43,7 @@ namespace sre
             TeamArena<W> arena{workspace};
             typename Chain::template Work<float, W> work(arena);
             Chain::condense(Team<W>{int(threadIdx.x), 0xffffffffu, scratch},
-                            ChainCoefficients<float, Rho, Depth>{coefficients},
+                            LegendreOperators<float, Rho, Depth>{coefficients},
                             LocalModes<const float, N, Rho, W>{{modes}}, tau, top, work,
                             HamiltonianView<N, float, W>{{effective}}, TeamTile<float, 2 * N, 2 * N * Rho, W>{maps});
         }
@@ -67,7 +67,7 @@ namespace sre
         test::ViewClosure chainFrom(const std::vector<float> &modes, float tau, int c)
         {
             using Chain = BandedViewChain<Step, N, Rho, Depth, SuperblockPadding<W>>;
-            const std::vector<float> coefficients = chainCoefficientTable<float>({Rho, Depth}, Candidates::depth(c));
+            const std::vector<float> coefficients = legendreOperatorTable<float>({Rho, Depth}, Candidates::depth(c));
             TeamArena<W> measure{nullptr};
             typename Chain::template Work<float, W> sizing(measure);
             DeviceBuffer<char> workspace(measure.used);
@@ -120,7 +120,7 @@ namespace sre
         TEST(CertifiedDepth, ResolventTruncationIsExact) { expectTruncationExact<ResolventStep>(); }
         TEST(CertifiedDepth, RiccatiKalmanTruncationIsExact) { expectTruncationExact<RiccatiKalmanStep>(); }
 
-        TEST(CertifiedDepth, StiffViewRunsTheWholeChain)
+        TEST(CertifiedDepth, StiffViewKeepsTheWholeDepth)
         {
             const test::BandedView v = test::makeBandedView(N, Rho, 10.0, Curvature::Indefinite, 29);
             const std::vector<double> blocks = test::modeBlocks(v);

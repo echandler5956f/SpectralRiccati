@@ -16,9 +16,9 @@ namespace sre
         static constexpr bool PerView = true;
         using Chain = BandedViewChain<Step, N, Rho, Depth, Padding>;
         using Fields = ViewFields<Real, N, Rho, KrylovReal>;
-        using Coefficients = ChainCoefficients<Real, Rho, Depth>;
+        using Operators = LegendreOperators<Real, Rho, Depth>;
         Fields fields;
-        const Real *coefficient_tables;
+        const Real *operator_tables;
         const int *candidates;
 
         template <int W>
@@ -39,9 +39,8 @@ namespace sre
             const LocalModes<const Real, N, Rho, W> local = modes;
             const HamiltonianView<N, Real, W> effective{work.effective.tile()};
             fields.localModes(team, b, j, modes);
-            Chain::condense(team, Coefficients{coefficient_tables + long(c) * Coefficients::Size}, local,
-                            fields.tau(b, j), DepthCandidates<Rho, Depth>::top(c), work.chain, effective,
-                            work.maps.tile());
+            Chain::condense(team, Operators{operator_tables + long(c) * Operators::Size}, local, fields.tau(b, j),
+                            FixedCandidateDepths<Rho, Depth>::top(c), work.chain, effective, work.maps.tile());
             fields.store(team, b, j, effective, work.maps.tile());
         }
     };

@@ -3,7 +3,7 @@
 #include "banded_view_oracle.hpp"
 
 #include "sre/banded/banded_view_chain.cuh"
-#include "sre/banded/chain_coefficient_table.hpp"
+#include "sre/banded/legendre_operator_table.hpp"
 
 #include <gtest/gtest.h>
 
@@ -83,12 +83,12 @@ namespace sre::test
             explicit Work(TeamArena<W> &arena) : modes(arena), effective(arena), maps(arena), chain(arena) {}
         };
         const auto work = std::make_unique<HostWork<Work, W>>();
-        const std::vector<Real> coefficients = chainCoefficientTable<Real>({Rho, Depth}, Depth);
+        const std::vector<Real> coefficients = legendreOperatorTable<Real>({Rho, Depth}, Depth);
         const LocalModes<Real, N, Rho, W> modes{(*work)->modes.tile()};
         loadModes(v, modes);
         const LocalModes<const Real, N, Rho, W> local = modes;
         const HamiltonianView<N, Real, W> effective{(*work)->effective.tile()};
-        Chain::condense(Team<W>{0}, ChainCoefficients<Real, Rho, Depth>{coefficients.data()}, local, Real(v.tau), top,
+        Chain::condense(Team<W>{0}, LegendreOperators<Real, Rho, Depth>{coefficients.data()}, local, Real(v.tau), top,
                         (*work)->chain, effective, (*work)->maps.tile());
         ViewClosure out{Dense(2 * N, 2 * N), denseTile((*work)->maps.tile())};
         const Dense drift = denseTile(effective.drift());
