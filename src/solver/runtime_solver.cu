@@ -2,10 +2,13 @@
 
 #include "make_solver.hpp"
 
+#include "sre/banded/superblock_geometry.hpp"
 #include "sre/linalg/double_float.hpp"
 #include "sre/runtime/cuda_check.hpp"
 #include "sre/sqp/sqp_results.hpp"
+#include "sre/team/inverse_memory.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -143,5 +146,12 @@ namespace sre
         if (reals == "float in float")
             return std::make_unique<RuntimeSolver<float, float>>(kernels, sizes, options, settings);
         throw std::invalid_argument("no solver runs a lattice of " + reals + " Krylov fields");
+    }
+
+    int largestState(const SolverOptions &options)
+    {
+        const std::size_t lattice_scalar = options.lattice_real == "float" ? sizeof(float) : sizeof(double);
+        return std::min(largestInverse(lattice_scalar) / superblockModes(options.view_modes),
+                        largestInverse(sizeof(double)));
     }
 } // namespace sre

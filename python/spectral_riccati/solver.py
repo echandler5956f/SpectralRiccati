@@ -6,7 +6,6 @@ import numpy as np
 
 from . import _core
 
-MAX_STATES = 32
 DEVICES = ("gpu", "cpu")
 
 
@@ -14,9 +13,10 @@ class Solver:
     """Manage the arrays and execution of a batch of problems sharing dynamics, costs, and stage count.
 
     First instantiation compiles the solver via NVRTC on the GPU or the system C++20 compiler on the CPU and caches the
-    binary on disk. The Python runtime interface supports up to 32 states, while C++ NewtonSqp and CpuNewtonSqp accept
-    arbitrary compile-time dimensions. On the CPU, worker threads parallelize across inter-node views of a single solve
-    or across batch members on grids up to 2,048 stages.
+    binary on disk. GPU execution supports up to 160 states for view_modes <= 2, and up to 256 // (view_modes - 1)
+    states with lattice_real="float" or 160 // (view_modes - 1) in wider precisions when view_modes > 2. CPU execution
+    imposes no state-dimension cap and parallelizes across inter-node views of a single solve or across batch members on
+    grids up to 2,048 stages.
 
     The options dictionary sets compile-time lattice parameters, defaulting to view_modes=2 (rho), view_depth=16 (s_j),
     lattice_real="double", krylov_real="double", and fused_batches=True. On the GPU, (lattice_real, krylov_real) can be
@@ -33,8 +33,6 @@ class Solver:
     def __init__(self, problem, stages, batch=1, options=None, device="gpu", threads=1, **settings):
         if device not in DEVICES:
             raise ValueError(f"device must be one of {', '.join(DEVICES)}, got {device!r}")
-        if problem.states > MAX_STATES:
-            raise ValueError(f"Python runtime compilation supports up to {MAX_STATES} states, got {problem.states}")
         self.problem, self.stages, self.batch = problem, stages, batch
         solver_options = with_options(_core.SolverOptions(), options or {})
         if stages < 2 * solver_options.view_modes + 2:

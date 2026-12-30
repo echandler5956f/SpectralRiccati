@@ -33,4 +33,5 @@ NB_MODULE(_gpu, m)
             nb::arg("notice"));
     m.def("make_solver", &makeSolver, nb::call_guard<nb::gil_scoped_release>(), nb::keep_alive<0, 1>(),
           nb::arg("kernels"), nb::arg("sizes"), nb::arg("options"), nb::arg("settings"));
+    m.def("largest_state", &largestState, nb::arg("options"));
 }

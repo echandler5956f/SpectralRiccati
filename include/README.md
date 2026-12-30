@@ -101,6 +101,23 @@ accessible from Python by name. As verified in [`tests/solver/`](../tests/solver
 runtime-compiled solver produces the same iterates, bit for bit, as its ahead-of-time counterpart, `NewtonSqp` on the
 GPU and `CpuNewtonSqp` on the CPU.
 
+## Scaling in State Dimension
+
+High-dimensional systems execute the same solver phases on wider teams, sized from the state dimension `N` in
+[`team_width.hpp`](sre/team/team_width.hpp) and [`banded_view_team.cuh`](sre/banded/banded_view_team.cuh). View
+condensation fits in a single warp up to 16 states (for `rho <= 2`), while node kernels and temporal scans stay within
+a warp up to 32 states. Larger systems span a multi-warp thread block (`include/sre/team/team_block_*.cuh`),
+multiplying, inverting, and counting inertia in registers while staging panels through shared memory. On the CPU, large
+single-problem solves also distribute their W-transforms, chunked temporal scans, and node loops across the worker
+threads.
+
+One GPU thread block inverts matrices up to 256 rows in single precision and 160 rows in wider scalars. Because
+rational-chart inversion factors `N × N` double-precision blocks while superblock condensation pivots on
+`N * max(1, rho - 1)` rows, the GPU supports up to 160 states for `rho <= 2`. For `rho > 2`, the GPU cap becomes
+`256 / (rho - 1)` states with a single-precision lattice and `160 / (rho - 1)` in wider precisions, while the CPU
+backend imposes no state-dimension limit. Single-precision lattice and Krylov fields (`LatticeReal = float`,
+`K = float`) suit real-time receding-horizon control at high state counts.
+
 ## From the Paper to the Code
 
 Headers under [`include/sre/`](sre) follow the progression of the paper from Legendre quadrature to

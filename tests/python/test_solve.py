@@ -32,6 +32,14 @@ def test_uncoupled_pendulums_add_up(count, device):
     assert many.objective == pytest.approx(count * one.objective, rel=1e-9)
 
 
+def test_block_teams_solve_large_states(device):
+    one = sre.solve(pendulums(1), [0.3, 0.1], 5.0, 64, device=device)
+    many = sre.solve(pendulums(18), [0.3] * 18 + [0.1] * 18, 5.0, 64, options={"lattice_real": "float"}, device=device)
+    assert many.converged
+    assert many.objective == pytest.approx(18 * one.objective, rel=1e-9)
+    assert many.policy.gain(0.0) == pytest.approx(np.kron(one.policy.gain(0.0), np.eye(18)), abs=1e-4)
+
+
 def test_one_state(device):
     scalar = sre.Problem(1, 1, lambda x, u: x + u, lambda x, u: (x @ x + u @ u) / 2, lambda x: 0)
     solution = sre.solve(scalar, [1.0], 3.0, 24, device=device)
