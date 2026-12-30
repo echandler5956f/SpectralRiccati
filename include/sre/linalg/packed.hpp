@@ -30,16 +30,6 @@ namespace sre
     }
 
     template <class Real, int N>
-    SRE_HD Square<Real, N> loadSymmetric(const double *field, long stride, long item)
-    {
-        Square<Real, N> m;
-        int t = 0;
-        for (int r = 0; r < N; ++r)
-            for (int c = r; c < N; ++c, ++t) m(r, c) = m(c, r) = Real(field[t * stride + item]);
-        return m;
-    }
-
-    template <class Real, int N>
     SRE_HD void storeSymmetric(const Square<Real, N> &m, double *field, long stride, long item)
     {
         int t = 0;

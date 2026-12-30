@@ -5,6 +5,7 @@
 #include "sre/lattice/affine_sweep.cuh"
 #include "sre/lattice/lattice_solve_kernels.cuh"
 #include "sre/lattice/lattice_storage.hpp"
+#include "sre/lattice/morse_index.cuh"
 #include "sre/lattice/scan_policies.cuh"
 #include "sre/lattice/view_depths.cuh"
 #include "sre/lattice/view_factor_kernels.cuh"
@@ -15,6 +16,8 @@
 #include "sre/runtime/field_runs.cuh"
 #include "sre/scan/recursive_scan.cuh"
 #include "sre/team/team_width.hpp"
+
+#include <algorithm>
 
 namespace sre
 {
@@ -41,7 +44,7 @@ namespace sre
         static constexpr int Pair = 2 * N;
         using Field = FieldReal<Real>;
         static constexpr int ViewWidth = TeamWidthFor<N, Real>;
-        static constexpr int VectorWidth = TeamWidthFor<N, Field>;
+        static constexpr int CertifyWidth = std::max(ViewWidth, kWarpLanes);
         static constexpr int AffineWidth = AffineSweepWidth<N>;
         static constexpr int CondenseWidth = BandedViewTeamWidth<N, Rho>;
         using Condense = CondenseViews<Real, Step, N, Rho, Depth, SuperblockPadding<CondenseWidth>, KrylovReal>;
@@ -68,16 +71,23 @@ namespace sre
 
         SRE_MAPPED
         template <IsMapping Map>
-        SRE_HD void factor(Map &map) const
+        SRE_HD void condense(Map &map) const
         {
             const ViewFields<Real, N, Rho, KrylovReal> fields{
                 tables.shape,         tables.view_widths,     horizons,  nodal_hamiltonians,
                 tables.stencil_first, tables.stencil_weights, a.triples, a.forcing_maps};
             if constexpr (FixedCandidateDepths<Rho, Depth>::Size > 1)
-                map.template spreadItems<kWarpLanes>(tables.shape.views,
-                                                     Certify{fields, {tables.depth_bounds}, a.candidates});
+                map.template spreadItems<CertifyWidth>(tables.shape.views,
+                                                       Certify{fields, {tables.depth_bounds}, a.candidates});
             map.template spreadItems<CondenseWidth>(tables.shape.views,
                                                     Condense{fields, tables.legendre_operators, a.candidates});
+        }
+
+        SRE_MAPPED
+        template <IsMapping Map>
+        SRE_HD void factor(Map &map) const
+        {
+            condense(map);
             aggregate<ViewWidth>(map, tables.levels, triples(a.value_hessians, a.value_levels));
             typename Map::Fork kalman{};
             if (filter)
@@ -91,8 +101,11 @@ namespace sre
                 map, tables.levels,
                 RiccatiSweep<Real, N>{triples(a.value_hessians, a.value_levels), terminal_hessians, a.morse_indices});
             map.template spreadItems<ViewWidth>(
-                tables.shape.views, ViewTransitions<Real, N>{tables.shape, a.triples, a.value_hessians, a.resolvents,
-                                                             a.transitions, a.authorities, a.morse_indices});
+                tables.shape.views,
+                MorseContributions<Real, N>{tables.shape, a.triples, a.value_hessians, a.morse_indices});
+            map.template spreadItems<ViewWidth>(tables.shape.views,
+                                                ViewTransitions<Real, N>{tables.shape, a.triples, a.value_hessians,
+                                                                         a.resolvents, a.transitions, a.authorities});
             aggregate<ViewWidth>(map, tables.levels, products<Real>());
             if (filter) map.join(kalman);
         }
@@ -102,18 +115,18 @@ namespace sre
         SRE_HD void apply(Map &map, const KrylovReal *residual_modes, KrylovReal *rate_modes) const
         {
             map.transform(Product::ViewProjection, residual_modes, scratch.local_forcing.data, Pair);
-            map.template lightItems<VectorWidth>(tables.shape.views,
-                                                 ViewForcing<Field, Rho, N, KrylovReal>{
-                                                     tables.shape, tables.view_widths, horizons, scratch.local_forcing,
-                                                     a.forcing_maps, a.value_hessians, a.transitions, a.resolvents,
-                                                     scratch.gradient_offsets, scratch.state_offsets});
+            map.template lightItems<ViewWidth>(tables.shape.views,
+                                               ViewForcing<Field, Rho, N, KrylovReal>{
+                                                   tables.shape, tables.view_widths, horizons, scratch.local_forcing,
+                                                   a.forcing_maps, a.value_hessians, a.transitions, a.resolvents,
+                                                   scratch.gradient_offsets, scratch.state_offsets});
             foldAndSweep<AffineWidth>(map, tables.levels, affine<true>(scratch.gradient_offsets, scratch.gradients));
-            map.template lightItems<VectorWidth>(
+            map.template lightItems<ViewWidth>(
                 tables.shape.views,
                 StateOffsets<Field, N>{tables.shape, a.authorities, scratch.gradients, scratch.state_offsets});
             foldAndSweep<AffineWidth>(map, tables.levels, affine<false>(scratch.state_offsets, scratch.states));
             KrylovReal *nodal_pairs = scratch.local_forcing.data, *product_modes = scratch.local_forcing.data;
-            map.template lightItems<VectorWidth>(
+            map.template lightItems<ViewWidth>(
                 tables.shape.stages,
                 NodalPairs<Field, N, KrylovReal>{
                     tables.shape, scratch.states, scratch.gradients, a.value_hessians, {nodal_pairs}});
@@ -127,23 +140,26 @@ namespace sre
         }
 
     private:
-        SRE_HD TripleLevels<Real, N> triples(ViewField<Field, TriangleSize<N>> values,
-                                             ViewField<Field, TriangleSize<N>> value_levels) const
+        SRE_HD TripleLevels<Real, N> triples(StateViewField<N, Field, TriangleSize<N>> values,
+                                             StateViewField<N, Field, TriangleSize<N>> value_levels) const
         {
-            return {{a.triples.data, a.triple_levels.data, TripleSize<N>},
-                    {values.data, value_levels.data, TriangleSize<N>}};
+            return {leveled(a.triples, a.triple_levels), leveled(values, value_levels)};
         }
         template <class R>
         SRE_HD TransitionProducts<R, N> products() const
         {
-            return {{a.transitions.data, a.transition_levels.data, N * N}};
+            return {leveled(a.transitions, a.transition_levels)};
         }
         template <bool Backward>
-        SRE_HD AffineSweep<Field, N, Backward> affine(ViewField<Field, N> offsets, ViewField<Field, N> values) const
+        SRE_HD AffineSweep<Field, N, Backward> affine(StateViewField<N, Field, N> offsets,
+                                                      StateViewField<N, Field, N> values) const
         {
-            return {products<Field>(),
-                    {offsets.data, scratch.offset_levels.data, N},
-                    {values.data, scratch.sweep_levels.data, N}};
+            return {products<Field>(), leveled(offsets, scratch.offset_levels), leveled(values, scratch.sweep_levels)};
+        }
+        template <class ViewField>
+        SRE_HD static LeveledFields<Field> leveled(ViewField level0, ViewField upper)
+        {
+            return {level0.data, upper.data, ViewField::Stored};
         }
     };
 } // namespace sre

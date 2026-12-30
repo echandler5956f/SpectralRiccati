@@ -43,11 +43,11 @@ namespace sre
         return std::sqrt(sum);
     }
 
-    template <class Matrix>
-    void teamAssignGram(const Team<kVectorThread> &team, Matrix out, Matrix a)
+    template <class Matrix, int R, int C>
+    void teamAssignUpward(const Team<kVectorThread> &team, Tile<float, R, 1> out,
+                          TileProduct<Matrix, Tile<float, C, 1>> product)
     {
-        teamAssign(team, symmetric(out), transpose(a) * a);
-        teamSymmetrize(team, out);
+        teamAssign(team, out, product);
     }
 
     template <class Out, class Real, class In>

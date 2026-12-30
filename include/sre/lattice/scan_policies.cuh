@@ -46,12 +46,12 @@ namespace sre
         template <int W>
         SRE_HD void load(const Team<W> &team, const Fields &at, int i, TripleTiles<Real, N, W> triple) const
         {
-            teamLoadTriple(team, viewItem<W, TripleSize<N>>(at.triples, at.stride, i), triple);
+            teamLoadTriple(team, viewItem<W, TripleSize<N>, ViewLayoutFor<N>>(at.triples, at.stride, i), triple);
         }
         template <int W>
         SRE_HD void store(const Team<W> &team, const Fields &at, int i, TripleTiles<Real, N, W> triple) const
         {
-            teamStoreTriple(team, triple, viewItem<W, TripleSize<N>>(at.triples, at.stride, i));
+            teamStoreTriple(team, triple, viewItem<W, TripleSize<N>, ViewLayoutFor<N>>(at.triples, at.stride, i));
         }
         template <int W>
         SRE_HD void combine(const Team<W> &team, TripleTiles<Real, N, W> left, TripleTiles<Real, N, W> right,
@@ -62,7 +62,7 @@ namespace sre
         template <int W>
         SRE_HD void loadValue(const Team<W> &team, const Fields &at, int i, TeamTile<Real, N, N, W> value) const
         {
-            teamLoad(team, viewItem<W, TriangleSize<N>>(at.values, at.stride, i), value);
+            teamLoad(team, viewItem<W, TriangleSize<N>, ViewLayoutFor<N>>(at.values, at.stride, i), value);
         }
         template <class Sweep, int W>
         SRE_HD void advanceBy(const Sweep &sweep, const Team<W> &team, const Fields &at, int i,
@@ -74,7 +74,7 @@ namespace sre
         template <int W>
         SRE_HD void storeValue(const Team<W> &team, const Fields &at, int i, TeamTile<Real, N, N, W> value) const
         {
-            teamStore(team, value, viewItem<W, TriangleSize<N>>(at.values, at.stride, i));
+            teamStore(team, value, viewItem<W, TriangleSize<N>, ViewLayoutFor<N>>(at.values, at.stride, i));
         }
     };
 
@@ -163,12 +163,12 @@ namespace sre
         template <int W>
         SRE_HD void load(const Team<W> &team, const Fields &at, int i, TeamTile<Real, N, N, W> transition) const
         {
-            teamLoad(team, viewItem<W, N * N>(at.transitions, at.stride, i), transition);
+            teamLoad(team, viewItem<W, N * N, ViewLayoutFor<N>>(at.transitions, at.stride, i), transition);
         }
         template <int W>
         SRE_HD void store(const Team<W> &team, const Fields &at, int i, TeamTile<Real, N, N, W> transition) const
         {
-            teamStore(team, transition, viewItem<W, N * N>(at.transitions, at.stride, i));
+            teamStore(team, transition, viewItem<W, N * N, ViewLayoutFor<N>>(at.transitions, at.stride, i));
         }
         template <int W>
         SRE_HD void combine(const Team<W> &team, TeamTile<Real, N, N, W> left, TeamTile<Real, N, N, W> right,

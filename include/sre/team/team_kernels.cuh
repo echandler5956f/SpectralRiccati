@@ -16,6 +16,12 @@ namespace sre
         SRE_HD constexpr int ranks() const { return width > kBlockTeamLanes ? width / kBlockTeamLanes : 1; }
         SRE_HD constexpr int perBlock() const { return width >= kWarpLanes ? 1 : kThreadsPerBlock / width; }
         SRE_HD constexpr int threads() const { return perBlock() * (width / ranks()); }
+        // Running kBlockTeamLanes / width narrow blocks per SM preserves the per-lane register budget of a 512-lane
+        // block.
+        SRE_HD constexpr int perProcessor() const
+        {
+            return width >= kWarpLanes && width < kBlockTeamLanes ? kBlockTeamLanes / width : 1;
+        }
     };
 
     // Widening block-level item teams into 4-block clusters keeps idle SMs occupied on small batches and speeds up
@@ -54,7 +60,7 @@ namespace sre
     }
 
     template <int W, class F>
-    __global__ void __launch_bounds__(TeamShape{W}.threads(), W == kWarpLanes ? kBlockTeamLanes / kWarpLanes : 1)
+    __global__ void __launch_bounds__(TeamShape{W}.threads(), TeamShape{W}.perProcessor())
         teamSlotsKernel(BatchItems items, long first, unsigned long bytes, char *workspace, F f)
     {
         extern __shared__ __align__(16) char shared[];

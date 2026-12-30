@@ -65,13 +65,9 @@ namespace sre
                                TeamTile<Real, N, N, W> product)
     {
         teamAssign(team, product, covariance * hessian);
-        teamForEntries(
-            team, [](auto &m, auto &x, const auto &increment) { m = x, x = increment - x; }, resolvent, product,
-            transition_increment);
-        teamShiftDiagonalInPass(team, resolvent, Real(1));
-        team.sync();
-        teamInverse(team, resolvent);
-        teamAssign(team, closed_loop, resolvent * product);
+        teamResolvent(team, resolvent, product);
+        teamForEntries(team, [](auto &x, const auto &increment) { x = increment - x; }, product, transition_increment);
+        teamAssign(team, closed_loop, resolventIn<W>(resolvent) * product);
     }
 
     // Associative composition in (48) merges two adjacent view triples in incremental transition form.
@@ -95,7 +91,7 @@ namespace sre
         teamAdd(team, symmetric(out.curvature), transpose(left.transition_increment) * product);
         teamSymmetrize(team, out.curvature);
         teamAdd(team, out.transition_increment, right.transition_increment * closed_loop);
-        teamAssign(team, regulated_covariance, resolvent * left.covariance);
+        teamAssign(team, regulated_covariance, resolventIn<W>(resolvent) * left.covariance);
         teamAssign(team, product, right.transition_increment * regulated_covariance);
         teamForEntries(
             team, [](auto &x, auto &z, const auto &regulated, const auto &right) { x += regulated, z = right + x; },
@@ -127,10 +123,9 @@ namespace sre
     {
         const TeamTile<Real, N, N, W> resolvent = work.resolvent.tile(), updated_covariance = work.closed_loop.tile(),
                                       product = work.product.tile();
-        teamIdentity(team, resolvent);
-        teamAdd(team, resolvent, covariance * run.curvature);
-        teamInverse(team, resolvent);
-        teamAssign(team, updated_covariance, resolvent * covariance);
+        teamAssign(team, product, covariance * run.curvature);
+        teamResolvent(team, resolvent, product);
+        teamAssign(team, updated_covariance, resolventIn<W>(resolvent) * covariance);
         teamAssign(team, product, run.transition_increment * updated_covariance);
         teamForEntries(
             team, [](auto &x, auto &sigma, const auto &updated, const auto &covariance)

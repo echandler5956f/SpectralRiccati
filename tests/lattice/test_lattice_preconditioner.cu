@@ -91,6 +91,17 @@ namespace sre
         }
     }
 
+    // High-dimensional states factor and sweep on multi-warp block teams while matching the warp-team FP32 residual
+    // floor.
+    TEST(LatticePreconditioner, BlockTeamsKeepTheSinglePrecisionFloor)
+    {
+        constexpr double kSingleFloor = 1e-5;
+        const double r = firstSweepResidual<36, 2, 8, ResolventStep, float>(64, 0.5, 2.0, true);
+        const double d = firstSweepResidual<36, 2, 8, ResolventStep>(64, 0.5, 2.0, true);
+        std::printf("36 states, s = 64: float %.3e, FP64 %.3e\n", r, d);
+        EXPECT_LT(std::abs(r - d), kSingleFloor);
+    }
+
     // Storing near-identity transitions F_j = I_n + tau_j A_breve_j incrementally keeps the double-float rounding floor
     // near 1e-14 even at s = 2048.
     TEST(LatticePreconditioner, DoubleFloatFloor)

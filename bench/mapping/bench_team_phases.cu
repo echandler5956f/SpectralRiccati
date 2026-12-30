@@ -84,7 +84,8 @@ namespace
             const auto &scratch = lattice.scratch;
             const int s = lattice.tables.shape.stages, views = lattice.tables.shape.views,
                       rows = krylov.cycle_length + 1;
-            const TransitionProducts<float, N> products{{a.transitions.data, a.transition_levels.data, N * N}};
+            const TransitionProducts<float, N> products{
+                {a.transitions.data, a.transition_levels.data, a.transitions.Stored}};
             for (int k = 0; k < repetitions; ++k) switch (phase)
                 {
                 case kBarrier:
@@ -100,7 +101,7 @@ namespace
                     map.transform(Product::ViewProjection, x, scratch.local_forcing.data, Pair);
                     break;
                 case kForcing:
-                    map.template lightItems<Lattice::VectorWidth>(
+                    map.template lightItems<Lattice::ViewWidth>(
                         views, ViewForcing<float, Rho, N, K>{lattice.tables.shape, lattice.tables.view_widths,
                                                              lattice.horizons, scratch.local_forcing, a.forcing_maps,
                                                              a.value_hessians, a.transitions, a.resolvents,
@@ -109,17 +110,19 @@ namespace
                 case kScan:
                     foldAndSweep<Lattice::AffineWidth>(
                         map, lattice.tables.levels,
-                        AffineSweep<float, N, true>{products,
-                                                    {scratch.gradient_offsets.data, scratch.offset_levels.data, N},
-                                                    {scratch.gradients.data, scratch.sweep_levels.data, N}});
+                        AffineSweep<float, N, true>{
+                            products,
+                            {scratch.gradient_offsets.data, scratch.offset_levels.data,
+                             scratch.gradient_offsets.Stored},
+                            {scratch.gradients.data, scratch.sweep_levels.data, scratch.gradients.Stored}});
                     break;
                 case kOffsets:
-                    map.template lightItems<Lattice::VectorWidth>(
+                    map.template lightItems<Lattice::ViewWidth>(
                         views, StateOffsets<float, N>{lattice.tables.shape, a.authorities, scratch.gradients,
                                                       scratch.state_offsets});
                     break;
                 case kPairs:
-                    map.template lightItems<Lattice::VectorWidth>(
+                    map.template lightItems<Lattice::ViewWidth>(
                         s, NodalPairs<float, N, K>{lattice.tables.shape, scratch.states, scratch.gradients,
                                                    a.value_hessians, scratch.nodal_rates});
                     break;

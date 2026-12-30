@@ -149,7 +149,7 @@ namespace sre
         template <IsMapping Map, class Condition>
         SRE_HD void factorAtShift(Map &map, const Condition &shifting) const
         {
-            map.template spreadItems<W>(state.a.stages, EliminateControls<N, M, K>{state});
+            map.template spreadItems<TeamWidthFor<N, K>>(state.a.stages, EliminateControls<N, M, K>{state});
             lattice.factor(map);
             map.control(ShiftDecision<N, M, K>{state, lattice.a.morse_indices}, shifting);
         }
@@ -171,8 +171,8 @@ namespace sre
             const SqpArrays<N, M, K> &a = state.a;
             collocation.trajectory(map, a.solution.data, a.anchors.data, a.pair_states.data);
             map.transform(Product::Synthesis, a.solution.data, a.pair_rates.data, Pair);
-            map.threads(a.stages, ControlStep<N, M, K>{state});
-            map.control(TerminalStep<N, M, K>{state});
+            map.template lightItems<W>(a.stages, ControlStep<N, M, K>{state});
+            map.template items<W>(1, TerminalStep<N, M, K>{state});
             sumNodeTerms<2>(map, a.stages, StepNodes<N, M, K>{state}, a.partials, a.step_sums);
         }
         SRE_MAPPED

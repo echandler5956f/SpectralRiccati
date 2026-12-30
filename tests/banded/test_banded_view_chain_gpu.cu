@@ -5,6 +5,7 @@
 #include "sre/runtime/device_buffer.hpp"
 #include "sre/team/team_launch.cuh"
 
+#include "../support/tile_layout.hpp"
 #include "banded_view_oracle.hpp"
 
 #include <gtest/gtest.h>
@@ -35,17 +36,17 @@ namespace sre
         template <class Step, int N, int Rho, int Depth, class Real, int W>
         test::ViewClosure deviceClosure(const test::BandedView &v)
         {
-            constexpr int Padding = SuperblockPadding<W>;
-            using Chain = BandedViewChain<Step, N, Rho, Depth, Padding>;
-            const std::vector<double> modes = test::modeBlocks(v);
+            using Chain = BandedViewChain<Step, N, Rho, Depth, SuperblockPadding<W>>;
+            const std::vector<Real> modes = test::tileEntries<3 * N * Rho, N, W, Real>(test::modeBlocks(v));
             const std::vector<Real> coefficients = legendreOperatorTable<Real>({Rho, Depth}, Depth);
             TeamArena<W> measure{nullptr};
             typename Chain::template Work<Real, W> sizing(measure);
             DeviceBuffer<char> workspace(measure.used);
             DeviceBuffer<Real> device_coefficients(coefficients.size());
-            DeviceBuffer<Real> device_modes(modes.size()), effective(HamiltonianSize<N>), maps(4 * N * N * Rho);
+            DeviceBuffer<Real> device_modes(modes.size()), effective(test::TileEntries<3 * N, N, W, Real>),
+                maps(test::TileEntries<2 * N, 2 * N * Rho, W, Real>);
             device_coefficients.upload(coefficients);
-            device_modes.upload(std::vector<Real>(modes.begin(), modes.end()));
+            device_modes.upload(modes);
             if constexpr (Team<W>::Block)
                 launchClusters<W>(condenseKernel<Chain, N, Rho, Depth, Real, W>, 1, nullptr, device_coefficients.data(),
                                   device_modes.data(), Real(v.tau), workspace.data(), effective.data(), maps.data());
@@ -54,8 +55,8 @@ namespace sre
                                                                         Real(v.tau), workspace.data(), effective.data(),
                                                                         maps.data());
             EXPECT_EQ(cudaDeviceSynchronize(), cudaSuccess);
-            const std::vector<Real> e = effective.download(), m = maps.download();
-            return test::closureOf(std::vector<double>(e.begin(), e.end()), std::vector<double>(m.begin(), m.end()), N);
+            return test::closureOf(test::denseEntries<3 * N, N, W>(effective.download()),
+                                   test::denseEntries<2 * N, 2 * N * Rho, W>(maps.download()), N);
         }
 
         constexpr double kDoubleTolerance = 1e-12;
@@ -93,6 +94,15 @@ namespace sre
             expectMatchesDense<ResolventStep, 4, 2, 16, double, 8>();
             expectMatchesDense<ResolventStep, 14, 2, 16, float, 32>();
             expectMatchesDense<ResolventStep, 14, 2, 2, float, 32>();
+        }
+
+        // Multi-warp block dimensions are paired with prime state counts to test non power-of-two dimensions.
+        TEST(BandedViewChainDevice, LargeStatesMatchDenseViewSolve)
+        {
+            expectMatchesDense<ResolventStep, 36, 2, 6, float, BandedViewTeamWidth<36, 2>>();
+            expectMatchesDense<ResolventStep, 37, 2, 4, float, BandedViewTeamWidth<37, 2>>();
+            expectMatchesDense<ResolventStep, 72, 2, 3, float, BandedViewTeamWidth<72, 2>>();
+            expectMatchesDense<RiccatiKalmanStep, 36, 2, 6, float, BandedViewTeamWidth<36, 2>>();
         }
 
         TEST(BandedViewChainDevice, RiccatiKalmanMatchesDenseViewSolve)

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "sre/linalg/matrix.hpp"
+#include "sre/team/row_mask.hpp"
+#include "sre/team/team_block_inertia.cuh"
 #include "sre/team/team_linalg.cuh"
 #include "sre/team/tile.cuh"
 
@@ -9,8 +11,6 @@ namespace sre
     // Bunch-Kaufman LDL^T inertia and Gaussian determinant signs track the Haynsworth KKT inertia of Theorem 2 and
     // the conjugate-point index of Section V. Bitmasks record eliminated rows in place so warp teams keep one row
     // per lane in registers without physical swaps.
-    inline constexpr double kBunchKaufmanThreshold = 0.6403882032022076;
-
 #ifdef __CUDA_ARCH__
     template <int Rows, class Real, int W>
     __device__ int warpNegativeEigenvalues(const Team<W> &team, const Real *a)
@@ -87,34 +87,6 @@ namespace sre
         return negative;
     }
 #endif
-
-    template <int Rows>
-    class RowMask
-    {
-    public:
-        SRE_HD RowMask()
-        {
-            for (int w = 0; w < kWords; ++w) words_[w] = below(Rows - w * kBits);
-        }
-        SRE_HD bool contains(int row) const { return words_[row / kBits] >> row % kBits & 1ull; }
-        SRE_HD void remove(int row) { words_[row / kBits] &= ~(1ull << row % kBits); }
-        SRE_HD int countBelow(int row) const
-        {
-            int count = 0;
-            // NVCC 13.4 lowers 64-bit standard popcount to host-only __builtin_popcountl, so device code calls
-            // __builtin_popcountll directly.
-            for (int w = 0; w < kWords; ++w) count += __builtin_popcountll(words_[w] & below(row - w * kBits));
-            return count;
-        }
-
-    private:
-        static constexpr int kBits = 64, kWords = (Rows + kBits - 1) / kBits;
-        SRE_HD static unsigned long long below(int row)
-        {
-            return row <= 0 ? 0ull : row >= kBits ? ~0ull : (1ull << row) - 1;
-        }
-        unsigned long long words_[kWords];
-    };
 
     template <int Cols, class Real, int W>
     SRE_HD int teamLargestEntry(const Team<W> &team, const Real *row, int excluded)
@@ -208,7 +180,8 @@ namespace sre
     SRE_HD int teamNegativeEigenvalues(const Team<W> &team, Tile<Real, Rows, Rows, Stride, false, Padded> a)
     {
 #ifdef __CUDA_ARCH__
-        if constexpr (W > 1 && Rows <= W) return warpNegativeEigenvalues<Rows>(team, a.entries);
+        if constexpr (Team<W>::Block) return blockNegativeEigenvalues<Rows, Stride>(team, a.entries);
+        else if constexpr (W > 1 && Rows <= W) return warpNegativeEigenvalues<Rows>(team, a.entries);
         else
 #endif
             return distributedNegativeEigenvalues(team, a);
@@ -270,7 +243,8 @@ namespace sre
     SRE_HD int teamDeterminantSign(const Team<W> &team, Tile<Real, N, N, Stride, false, Padded> a)
     {
 #ifdef __CUDA_ARCH__
-        if constexpr (W > 1 && N <= W) return warpDeterminantSign<N>(team, a.entries);
+        if constexpr (Team<W>::Block) return blockDeterminantSign<N, Stride>(team, a.entries);
+        else if constexpr (W > 1 && N <= W) return warpDeterminantSign<N>(team, a.entries);
         else
 #endif
             return distributedDeterminantSign(team, a);

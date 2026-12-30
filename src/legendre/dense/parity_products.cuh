@@ -2,6 +2,7 @@
 
 #include "sre/linalg/double_float.hpp"
 #include "sre/runtime/batch_mask.hpp"
+#include "sre/runtime/load_batches.hpp"
 
 #include <cuda_runtime.h>
 
@@ -58,6 +59,15 @@ namespace sre::legendre
 
     __device__ inline int sliceBegin(int count, int slice) { return int(long(count) * slice / Slices); }
 
+    template <class Real, int F, class Value>
+    __device__ void stageFields(int lane, FieldValues<Real, F> *staged, int count, Value &&value)
+    {
+        forStagedBatches((F * count - lane + LanesPerWarp - 1) / LanesPerWarp,
+                         [&](int i) { return value((lane + i * LanesPerWarp) % F, (lane + i * LanesPerWarp) / F); },
+                         [&](int i, Real x)
+                         { staged[(lane + i * LanesPerWarp) / F].value[(lane + i * LanesPerWarp) % F] = x; });
+    }
+
     struct EvenOddShape
     {
         int inner;
@@ -94,12 +104,9 @@ namespace sre::legendre
             const int count = min(ChunkEntries / 2, end - chunk);
             const int entries = min(2 * count, shape.inner - 2 * chunk);
             __syncwarp();
-            for (int e = lane; e < F * entries; e += LanesPerWarp)
-            {
-                const int c = e % F, j = e / F;
-                staged[j].value[c] =
-                    live >> c & 1u ? Real(in[std::size_t(first + c) * shape.inner + 2 * chunk + j]) : Real(0);
-            }
+            stageFields(
+                lane, staged, entries, [&](int c, int j)
+                { return live >> c & 1u ? Real(in[std::size_t(first + c) * shape.inner + 2 * chunk + j]) : Real(0); });
             __syncwarp();
             if (row >= table_rows) continue;
             for (int p = 0; p < count; ++p)
@@ -164,14 +171,15 @@ namespace sre::legendre
         {
             const int count = min(ChunkEntries, end - chunk);
             __syncwarp();
-            for (int e = lane; e < F * count; e += LanesPerWarp)
-            {
-                const int c = e % F, i = chunk + e / F;
-                const Field *field = in + std::size_t(first + c) * shape.stages;
-                folded[e / F].value[c] = live >> c & 1u ? Real(parity ? field[i] - field[shape.stages - 1 - i]
-                                                                      : field[i] + field[shape.stages - 1 - i])
-                                                        : Real(0);
-            }
+            stageFields(lane, folded, count,
+                        [&](int c, int j)
+                        {
+                            const Field *field = in + std::size_t(first + c) * shape.stages;
+                            const int i = chunk + j;
+                            return live >> c & 1u ? Real(parity ? field[i] - field[shape.stages - 1 - i]
+                                                                : field[i] + field[shape.stages - 1 - i])
+                                                  : Real(0);
+                        });
             __syncwarp();
             if (2 * m + parity >= shape.stages) continue;
             for (int j = 0; j < count; ++j)

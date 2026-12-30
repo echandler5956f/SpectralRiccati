@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sre/runtime/directed_rounding.hpp"
+#include "sre/runtime/load_batches.hpp"
 #include "sre/team/tile_entries.cuh"
 #include "sre/team/tile_products.cuh"
 
@@ -24,10 +25,26 @@ namespace sre
         return __fsqrt_ru(sum);
     }
 
-    template <class Matrix, int W>
-    SRE_DEVICE void teamAssignGram(const Team<W> &team, Matrix out, Matrix a)
+    template <class Matrix, int R, int C, int W>
+    SRE_DEVICE void teamAssignUpward(const Team<W> &team, Tile<float, R, 1> out,
+                                     TileProduct<Matrix, Tile<float, C, 1>> product)
     {
-        teamAssign(team, out, transpose(a) * a);
+        team.template forEach<R>(
+            [&](int r)
+            {
+                float sum = 0.0f;
+                forBatches(C, [&](int c) { sum = __fmaf_ru(product.left(r, c), product.right[c], sum); });
+                out[r] = sum;
+            });
+        team.sync();
+    }
+
+    template <int N, class F, int W>
+    SRE_DEVICE float teamMaximum(const Team<W> &team, F &&f)
+    {
+        float largest = 0.0f;
+        team.template forEach<N>([&](int e) { largest = fmaxf(largest, f(e)); });
+        return team.reduce(largest, [](float a, float b) { return fmaxf(a, b); });
     }
 
     template <class Out, class Real, class In, int W>
