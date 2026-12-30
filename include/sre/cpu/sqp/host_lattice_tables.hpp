@@ -10,15 +10,14 @@
 
 namespace sre::cpu
 {
-    // HostLatticeTables precomputes the local view stencils (46), candidate folding coefficients, and certified depth
-    // bounds in host memory, pairing them with a single-chunk scan plan so LatticePhases reduces to the serial
-    // recursions (48).
+    // HostLatticeTables precomputes the local view stencils (46), Legendre operator tables, and certified depth bounds
+    // in host memory. Setting scan_chunk to the full view count reduces LatticePhases to the serial recursions (48).
     template <class Real, int Rho, int Depth>
     class HostLatticeTables
     {
     public:
-        HostLatticeTables(const NodeGeometry &geometry, int batch)
-            : shape_(batch, geometry.stages), plan_(batch, shape_.views, shape_.views),
+        HostLatticeTables(const NodeGeometry &geometry, int batch, int scan_chunk)
+            : shape_(batch, geometry.stages), plan_(batch, shape_.views, scan_chunk),
               view_widths_(geometry.view_widths), stencil_first_(shape_.views),
               stencil_weights_(std::size_t(Rho) * Nodes * shape_.views),
               operators_(candidateOperators<Real>(Rho, Depth)), bounds_(depthBoundTable({{Rho, Depth}}))

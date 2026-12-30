@@ -18,7 +18,7 @@ namespace sre::cpu
     class CpuChartQueries
     {
     public:
-        CpuChartQueries(const NodeGeometry &geometry, RowTransform &transform, const std::vector<double> &times)
+        CpuChartQueries(const NodeGeometry &geometry, const RowTransform &transform, const std::vector<double> &times)
             : stages_(geometry.stages), queries_(int(times.size())), basis_(times.size() * geometry.stages),
               nodal_(std::size_t(Together) * geometry.stages), values_(std::size_t(Fields + Together) * times.size()),
               gains_(times.size() * N * M)
